@@ -36,8 +36,8 @@ function kashiwazaki_poll_vote_ajax() {
         wp_send_json( array( 'status' => 'error', 'message' => 'データが見つかりません。' ) );
         wp_die();
     }
-    // 未公開(draft/private/trash)・パスワード保護されたpollへの投票を拒否（編集権限者を除く）。
-    if ( ! kashiwazaki_poll_is_public_poll( $poll_post ) && ! current_user_can( 'edit_post', $poll_id ) ) {
+    // 未公開(draft/private/trash)・パスワード保護されたpollへの投票を拒否（「記事への埋め込み専用」と編集権限者を除く）。
+    if ( ! kashiwazaki_poll_can_embed( $poll_post ) && ! current_user_can( 'edit_post', $poll_id ) ) {
         wp_send_json( array( 'status' => 'error', 'message' => 'データが見つかりません。' ) );
         wp_die();
     }
@@ -160,8 +160,8 @@ function kashiwazaki_poll_result_ajax() {
     if ( ! $poll_id ) { wp_send_json( array( 'status' => 'error', 'message' => 'poll_id がありません。' ) ); wp_die(); }
     $poll_post = get_post( $poll_id );
     if ( ! $poll_post || $poll_post->post_type !== 'poll' ) { wp_send_json( array( 'status' => 'error', 'message' => 'データが見つかりません。' ) ); wp_die(); }
-    // 未公開pollの集計結果を未認証ユーザーに返さない（情報漏洩防止）。
-    if ( ! kashiwazaki_poll_is_public_poll( $poll_post ) && ! current_user_can( 'edit_post', $poll_id ) ) { wp_send_json( array( 'status' => 'error', 'message' => 'データが見つかりません。' ) ); wp_die(); }
+    // 未公開pollの集計結果を未認証ユーザーに返さない（情報漏洩防止。「記事への埋め込み専用」は記事で表示するため返す）。
+    if ( ! kashiwazaki_poll_can_embed( $poll_post ) && ! current_user_can( 'edit_post', $poll_id ) ) { wp_send_json( array( 'status' => 'error', 'message' => 'データが見つかりません。' ) ); wp_die(); }
     $options = kashiwazaki_poll_get_display_options( $poll_id );
     $counts  = get_post_meta( $poll_id, '_kashiwazaki_poll_counts', true );
     if ( ! is_array( $options ) ) { $options = []; }

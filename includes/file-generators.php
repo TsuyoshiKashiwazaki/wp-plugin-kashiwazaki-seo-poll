@@ -24,6 +24,33 @@ function kashiwazaki_poll_is_public_poll( $post ) {
 }
 
 /**
+ * 「記事への埋め込み専用」のデータセットか。
+ * 投稿の状態は非公開のままで、記事のショートコードの表示にだけ使う。kashiwazaki_poll_is_public_poll には含めないので、
+ * 詳細ページ・一覧・データファイル・サイトマップ・構造化データには出ない。
+ *
+ * @param int|WP_Post $post
+ * @return bool
+ */
+function kashiwazaki_poll_is_embed_only( $post ) {
+    $post = get_post( $post );
+    return $post
+        && 'poll' === $post->post_type
+        && 'private' === $post->post_status
+        && '' === (string) $post->post_password
+        && '1' === (string) get_post_meta( $post->ID, '_kashiwazaki_poll_embed_only', true );
+}
+
+/**
+ * 記事のショートコードで表示してよいか（公開中、または記事への埋め込み専用）。記事の表示・投票・集計の取得の判定に使う。
+ *
+ * @param int|WP_Post $post
+ * @return bool
+ */
+function kashiwazaki_poll_can_embed( $post ) {
+    return kashiwazaki_poll_is_public_poll( $post ) || kashiwazaki_poll_is_embed_only( $post );
+}
+
+/**
  * データファイル・サイトマップ・XML に入れられない文字だけを取り除く（XML 1.0 で有効な文字は残す。絵文字など U+10000 以降も含む）。
  */
 function kashiwazaki_poll_strip_invalid_xml_chars( $value ) {

@@ -11,7 +11,7 @@
     <nav class="sidebar">
         <div class="sidebar-header">
             <h2 style="color:#fff;">SEO Poll</h2>
-            <span class="version">v1.0.7</span>
+            <span class="version">v1.0.8</span>
             <img src="images/main-visual.png" alt="" style="width:100%;border-radius:4px;margin-top:8px;">
         </div>
         <ul>
@@ -48,7 +48,7 @@
 
         <section>
             <h2>まず確認すること</h2>
-            <div class="step"><div class="step-number">1</div><div class="step-content"><h3>データセットは公開済みか</h3><p>一覧の「日付」列が「公開済み」か確認します。下書きや非公開では記事に表示されません。</p></div></div>
+            <div class="step"><div class="step-number">1</div><div class="step-content"><h3>データセットは公開済みか</h3><p>一覧の「日付」列が「公開済み」か確認します。下書きや非公開では記事に表示されません（タイトルの横に「非公開、埋め込み専用」とあるものは、記事に表示されます）。</p></div></div>
             <div class="step"><div class="step-number">2</div><div class="step-content"><h3>受付中か</h3><p>一覧の「受付」列が「受付中」か確認します。「🔒 締切」なら、記事にはグラフとリンクだけが表示されます。</p></div></div>
             <div class="step"><div class="step-number">3</div><div class="step-content"><h3>ショートコードの番号は正しいか</h3><p>記事に貼った <code>[tk_poll id="番号"]</code> の番号が、編集画面の「ショートコード」欄と同じか確認します。</p></div></div>
             <div class="step"><div class="step-number">4</div><div class="step-content"><h3>キャッシュを消したか</h3><p>キャッシュ系のプラグイン、サーバーのキャッシュ、CDN を使っている場合は、キャッシュを削除してから確認します。</p></div></div>
@@ -61,7 +61,7 @@
             <table>
                 <thead><tr><th>症状</th><th>原因</th><th>対処</th></tr></thead>
                 <tbody>
-                    <tr><td>「データが見つかりません。」と表示される</td><td>データセットが下書き・非公開・ゴミ箱、または番号が違う</td><td>データセットを公開する。ショートコードの番号を確認する</td></tr>
+                    <tr><td>「データが見つかりません。」と表示される</td><td>データセットが下書き・非公開（<a href="embed.html#embed-only">記事への埋め込み専用</a>を除く）・ゴミ箱、または番号が違う</td><td>データセットを公開する。ショートコードの番号を確認する</td></tr>
                     <tr><td>「選択肢がありません。」と表示される</td><td>選択肢が保存されていない</td><td>編集画面で選択肢を入力して「更新」</td></tr>
                     <tr><td>何も表示されない</td><td>ショートコードの番号が空、または0</td><td>正しい番号を入れる</td></tr>
                     <tr><td><code>[tk_poll id="…"]</code> の文字がそのまま表示される</td><td>プラグインが停止している、または本文以外の場所に貼っている</td><td>プラグインを有効化する。投稿・固定ページの本文に貼る</td></tr>
@@ -140,7 +140,7 @@
 
         <footer class="manual-footer">
             <p>作者: <a href="https://www.tsuyoshikashiwazaki.jp/" target="_blank" rel="noopener">柏崎剛</a></p>
-            <p>プラグイン: Kashiwazaki SEO Poll v1.0.7 | <a href="https://github.com/TsuyoshiKashiwazaki/wp-plugin-kashiwazaki-seo-poll" target="_blank" rel="noopener">GitHub</a></p>
+            <p>プラグイン: Kashiwazaki SEO Poll v1.0.8 | <a href="https://github.com/TsuyoshiKashiwazaki/wp-plugin-kashiwazaki-seo-poll" target="_blank" rel="noopener">GitHub</a></p>
         </footer>
     </main>
 

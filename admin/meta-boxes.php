@@ -132,6 +132,7 @@ function kashiwazaki_poll_form_meta_keys() {
         '_kashiwazaki_poll_license',
         '_kashiwazaki_poll_heading_level',
         '_kashiwazaki_poll_locked',
+        '_kashiwazaki_poll_embed_only',
         'dataset_version',
         'dataset_keywords',
     );
@@ -349,6 +350,10 @@ function kashiwazaki_poll_embed_metabox( $post ) {
         <span class="kspoll-copy-done" aria-live="polite"></span>
     </div>
     <p class="description">投稿や固定ページの本文に貼り付けると、投票フォームが表示されます。</p>
+    <p class="kspoll-embed-only">
+        <label><input type="checkbox" name="kashiwazaki_poll_embed_only" value="1" <?php checked( '1', (string) get_post_meta( $post->ID, '_kashiwazaki_poll_embed_only', true ) ); ?>> 記事への埋め込み専用</label>
+    </p>
+    <p class="description">チェックして公開（更新）すると、公開範囲が「非公開」になり、ショートコードを貼った記事にだけ表示されます。データセットページ・一覧・データファイル・サイトマップ・構造化データには出ません。やめるときは、チェックを外し、公開範囲を「公開」に変えて更新してください。</p>
 
     <?php
     if ( function_exists( 'kashiwazaki_poll_get_shortcode_usage' ) ) {
@@ -548,6 +553,8 @@ if ( ! function_exists( 'kashiwazaki_poll_save_metabox' ) ) {
             'dataset_version'                 => kashiwazaki_poll_encode_text_for_storage( isset( $post_data['dataset_version'] ) ? sanitize_text_field( $post_data['dataset_version'] ) : '1.0' ),
             'dataset_keywords'                => kashiwazaki_poll_encode_text_for_storage( isset( $post_data['dataset_keywords'] ) ? sanitize_text_field( $post_data['dataset_keywords'] ) : '' ),
         );
+        // 記事への埋め込み専用。状態を「非公開」にするのは kashiwazaki_poll_force_private_when_embed_only で行う。
+        $settings['_kashiwazaki_poll_embed_only'] = isset( $post_data['kashiwazaki_poll_embed_only'] ) ? '1' : null;
         // 投票の受付（ロック）。ラジオが送られたときだけ変える。
         $lock = isset( $post_data['kashiwazaki_poll_lock'] ) ? sanitize_key( $post_data['kashiwazaki_poll_lock'] ) : '';
         if ( 'locked' === $lock ) {

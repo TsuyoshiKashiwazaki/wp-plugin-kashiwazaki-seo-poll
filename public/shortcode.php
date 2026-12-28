@@ -8,10 +8,11 @@ function kashiwazaki_poll_shortcode( $atts ) {
     $poll_id = intval( $atts['id'] );
     if ( ! $poll_id ) return '';
     $poll_post = get_post( $poll_id );
-    // 公開していない・パスワード保護されたデータセットは表示しない。
-    if ( ! kashiwazaki_poll_is_public_poll( $poll_post ) ) return '<p>データが見つかりません。</p>';
+    // 公開していない・パスワード保護されたデータセットは表示しない（「記事への埋め込み専用」は表示する）。
+    if ( ! kashiwazaki_poll_can_embed( $poll_post ) ) return '<p>データが見つかりません。</p>';
     // 4バイト文字の文字参照（データベースが utf8mb4 でないとき WordPress が変換したもの）を元の文字に戻す。
     $question = kashiwazaki_poll_decode_stored_text( $poll_post->post_title );
+    $embed_only = kashiwazaki_poll_is_embed_only( $poll_post );
     $question_esc = esc_html($question);
     $heading_level = get_post_meta( $poll_id, '_kashiwazaki_poll_heading_level', true );
     if ( ! in_array( $heading_level, array( 'h1','h2','h3','h4','h5','h6' ) ) ) $heading_level = 'h3';
@@ -61,6 +62,7 @@ function kashiwazaki_poll_shortcode( $atts ) {
 
     $poll_data = array(
         'pollId'       => $poll_id, 'alreadyVoted' => ! $show_form, 'locked' => $locked, 'hasData' => $has_data,
+        'embedOnly'    => $embed_only,
         'siteName'     => $site_name, 'pollQuestion' => $question, 'ajaxUrl' => $ajax_url,
         'nonce'        => wp_create_nonce( 'kashiwazaki_poll_vote_' . $poll_id ),
         'datasetTheme' => $current_theme,
@@ -74,7 +76,8 @@ function kashiwazaki_poll_shortcode( $atts ) {
     if ($data_json !== false) { echo sprintf("<script id='kashiwazaki-poll-data-%d'>kashiwazakiPollAllData[%d] = %s;</script>\n", $poll_id, $poll_id, $data_json); }
 
     // 個別データセットページへのリンクを出すか（フィルターで制御可能。データセットの詳細ページ自身では出さない）。
-    $show_detail_link = apply_filters('kashiwazaki_poll_show_detail_link', true, $poll_id);
+    // 「記事への埋め込み専用」は詳細ページが無いので、リンクも出さない。
+    $show_detail_link = ! $embed_only && apply_filters('kashiwazaki_poll_show_detail_link', true, $poll_id);
     $detail_link_html = '';
     if ($show_detail_link) {
         $detail_link_html = '<div class="poll-detail-link" style="margin-top: 20px; text-align: center;">'
@@ -135,7 +138,8 @@ function kashiwazaki_poll_shortcode( $atts ) {
     // SEO/AEO向けに構造化データを欠落させない）。
     // poll 個別ページ(/datasets/detail-{id}/)では single-poll.php が wp_head で同一の
     // Dataset JSON-LD を出力するため、ショートコード側の出力は抑止して二重出力を防ぐ。
-    if ( $poll_id && ! is_singular( 'poll' ) ) {
+    // 「記事への埋め込み専用」はデータセットとして公開しないため、構造化データも出さない。
+    if ( $poll_id && ! $embed_only && ! is_singular( 'poll' ) ) {
          $current_counts = get_post_meta( $poll_id, '_kashiwazaki_poll_counts', true );
          $counts_for_ld = $current_counts; if ( ! is_array( $counts_for_ld ) ) { $counts_for_ld = array_fill( 0, count( $options ), 0 ); } elseif ( count( $counts_for_ld ) < count( $options ) ) { $counts_for_ld = array_pad( $counts_for_ld, count( $options ), 0 ); } elseif ( count( $counts_for_ld ) > count( $options ) ) { $counts_for_ld = array_slice( $counts_for_ld, 0, count( $options ) ); }
          $variableMeasured = []; foreach ( $display_options as $i => $opt ) { $value = isset( $counts_for_ld[$i] ) ? intval($counts_for_ld[$i]) : 0; $variableMeasured[] = ["@type"=>"PropertyValue", "name"=>$opt, "value"=>$value]; }

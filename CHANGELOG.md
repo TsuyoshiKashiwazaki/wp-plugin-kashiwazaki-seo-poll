@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.8] - 2026-12-28
+
+### Added
+- 「記事への埋め込み専用」の設定。編集画面の「ショートコードと掲載ページ」ボックスでチェックを入れて公開（更新）すると、公開範囲が「非公開」になり、ショートコードを貼った記事にだけ表示される。データセットページ・一覧・データファイル・サイトマップ・構造化データには出ない（公開中のデータセットに付けたときは、データファイルを削除しサイトマップから外す）
+- 埋め込み専用のデータセットは、記事の表示に詳細ページへのリンクと形式別のダウンロードを出さず、グラフの下の合計を「合計 N 票」と表示
+- データセット一覧のタイトルの横に「埋め込み専用」を表示
+
+### Fixed
+- キーワード欄に空の項目や同じ語が混ざっていると、データセットページの構造化データのキーワードが正しい一覧の形にならない問題を修正
+
 ## [1.0.7] - 2026-10-04
 
 ### Added
@@ -157,6 +167,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - データセットの期限設定機能
 - REST API エンドポイント
 
+[1.0.8]: https://github.com/TsuyoshiKashiwazaki/wp-plugin-kashiwazaki-seo-poll/releases/tag/v1.0.8
 [1.0.7]: https://github.com/TsuyoshiKashiwazaki/wp-plugin-kashiwazaki-seo-poll/releases/tag/v1.0.7
 [1.0.6]: https://github.com/TsuyoshiKashiwazaki/wp-plugin-kashiwazaki-seo-poll/releases/tag/v1.0.6
 [1.0.5]: https://github.com/TsuyoshiKashiwazaki/wp-plugin-kashiwazaki-seo-poll/releases/tag/v1.0.5

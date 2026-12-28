@@ -1,6 +1,6 @@
 # Kashiwazaki SEO Poll
 
-![Version](https://img.shields.io/badge/Version-1.0.7-blue.svg)
+![Version](https://img.shields.io/badge/Version-1.0.8-blue.svg)
 ![WordPress](https://img.shields.io/badge/WordPress-5.6%2B-blue.svg)
 ![PHP](https://img.shields.io/badge/PHP-7.4%2B-purple.svg)
 ![License](https://img.shields.io/badge/License-GPLv2-green.svg)
@@ -28,6 +28,7 @@ Google Dataset検索最適化対応の高機能データ収集プラグイン。
 - リセット日時による期間限定投票制限解除
 - 投票データの個別リセット機能
 - 投票の受付の締め切り（ロック）と再開。締め切り中の記事にはグラフと詳細ページへのリンクだけを表示
+- 記事への埋め込み専用の設定。ショートコードを貼った記事にだけ表示し、データセットページ・一覧・データファイル・サイトマップ・構造化データには出さない
 - 管理画面での投票数の直接編集（書き換えた選択肢だけを保存）
 
 ### データセット自動生成

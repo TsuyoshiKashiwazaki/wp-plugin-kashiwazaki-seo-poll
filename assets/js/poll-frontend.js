@@ -89,8 +89,8 @@
 
                 const chartWrapper = document.createElement('div'); chartWrapper.className = 'kashiwazaki-poll-chart-container'; const canvas = document.createElement('canvas'); canvas.id = canvasId; chartWrapper.appendChild(canvas); targetContainer.appendChild(chartWrapper);
 
-                // 各フォーマットの個別ページリンクを追加（フルビューのみ。受付終了の表示では出さない）
-                if (!isPreview && !compact) {
+                // 各フォーマットの個別ページリンクを追加（フルビューのみ。受付終了の表示と、形式別ページが無い「記事への埋め込み専用」では出さない）
+                if (!isPreview && !compact && !pollData.embedOnly) {
                     const linksContainer = document.createElement('div'); linksContainer.className = 'kashiwazaki-poll-format-links'; linksContainer.innerHTML = '<div class="format-links-title">📊 フォーマット別データダウンロード</div><p>同じアンケートデータを異なるファイル形式で取得できます</p>';
                     const formatLinks = document.createElement('div'); formatLinks.className = 'format-links-list';
                     const formats = [
@@ -159,7 +159,7 @@
                                 for (let i = 0; i < Math.min(lines.length, 2); i++) { ctx.fillText(lines[i], titleX, currentTitleY); currentTitleY += 14; }
                             }
                             if (!isPreviewFlag && typeof totalVotes !== 'undefined' && totalVotes !== null) {
-                                const totalVotesText = `投票総数 ${totalVotes} 票`;
+                                const totalVotesText = `${pollData.embedOnly ? '合計' : '投票総数'} ${totalVotes} 票`;
                                 ctx.font = '12px Arial'; ctx.fillStyle = 'rgba(0, 0, 0, 0.8)'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
                                 const totalVotesX = chart.width / 2; const totalVotesY = chart.height - (bottomPadding / 2) - 5; ctx.fillText(totalVotesText, totalVotesX, totalVotesY);
                             }

@@ -1666,7 +1666,7 @@ function kashiwazaki_poll_get_single_dataset_structured_data( $poll_id, $file_ty
     ];
 
     if ( ! empty( $keywords ) ) {
-        $structured_data["keywords"] = array_unique($keywords);
+        $structured_data["keywords"] = array_values( array_unique( $keywords ) );
     }
 
     $plugin_settings = get_option( 'kashiwazaki_poll_settings', array('structured_data_provider' => 1) );

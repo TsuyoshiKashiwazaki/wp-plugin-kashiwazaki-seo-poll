@@ -38,6 +38,39 @@ add_action( 'init', function() {
     register_post_type( 'poll', $args );
 });
 
+/**
+ * 「記事への埋め込み専用」のデータセットは、公開・公開予約しようとしても「非公開」で保存する
+ * （一度も公開の状態にしないので、詳細ページ・一覧・データファイル・サイトマップに出ることがない）。
+ * 編集画面からの保存ではその画面のチェックに、クイック編集などでは保存済みの設定に従う。
+ */
+add_filter( 'wp_insert_post_data', 'kashiwazaki_poll_force_private_when_embed_only', 10, 2 );
+function kashiwazaki_poll_force_private_when_embed_only( $data, $postarr ) {
+    if ( 'poll' !== $data['post_type'] || ! in_array( $data['post_status'], array( 'publish', 'future' ), true ) ) {
+        return $data;
+    }
+    $post_id   = isset( $postarr['ID'] ) ? (int) $postarr['ID'] : 0;
+    $from_form = isset( $_POST['kashiwazaki_poll_nonce'], $_POST['post_ID'] )
+        && $post_id === (int) $_POST['post_ID']
+        && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['kashiwazaki_poll_nonce'] ) ), 'kashiwazaki_poll_save_metabox' );
+    $embed_only = $from_form
+        ? isset( $_POST['kashiwazaki_poll_embed_only'] )
+        : ( $post_id && '1' === (string) get_post_meta( $post_id, '_kashiwazaki_poll_embed_only', true ) );
+    if ( $embed_only ) {
+        $data['post_status']   = 'private';
+        $data['post_password'] = '';
+    }
+    return $data;
+}
+
+// データセット一覧のタイトルの横に「埋め込み専用」と出す（ただの非公開と見分けられるように）。
+add_filter( 'display_post_states', 'kashiwazaki_poll_embed_only_post_state', 10, 2 );
+function kashiwazaki_poll_embed_only_post_state( $states, $post ) {
+    if ( $post && 'poll' === $post->post_type && kashiwazaki_poll_is_embed_only( $post ) ) {
+        $states['kashiwazaki_poll_embed_only'] = '埋め込み専用';
+    }
+    return $states;
+}
+
 // 投稿IDベースのパーマリンクを生成: /datasets/detail-123/
 add_filter('post_type_link', 'kashiwazaki_poll_post_type_link', 10, 2);
 function kashiwazaki_poll_post_type_link($post_link, $post) {

@@ -2,8 +2,8 @@
 Contributors: kashiwazaki
 Tags: poll, survey, dataset, google-dataset, structured-data, seo, data-collection
 Requires at least: 5.6
-Tested up to: 6.9
-Stable tag: 1.0.7
+Tested up to: 7.2
+Stable tag: 1.0.8
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -143,6 +143,11 @@ IPアドレスとCookieの二重チェックで重複投票を防止します。
 6. 管理画面 - 基本設定ページ
 
 == Changelog ==
+
+= 1.0.8 - 2026-12-28 =
+* 追加: 「記事への埋め込み専用」の設定。チェックを入れて公開すると、ショートコードを貼った記事にだけ表示し、データセットページ・一覧・データファイル・サイトマップ・構造化データには出さない
+* 追加: データセット一覧のタイトルの横に「埋め込み専用」を表示
+* 修正: キーワード欄に空の項目や同じ語が混ざっていると、構造化データのキーワードが正しい一覧の形にならない問題
 
 = 1.0.7 - 2026-10-04 =
 * 追加: 編集画面で選択肢ごとの投票数を直接編集できる機能（書き換えた選択肢だけを保存し、編集中に入った他の選択肢の票は残す）
