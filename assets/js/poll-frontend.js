@@ -1,6 +1,12 @@
 // assets/js/poll-frontend.js
 (function () {
+    // このプラグインが読み込んだ Chart.js を覚えておく（後から別の版が読み込まれて window.Chart が替わっても動くように）。
+    let Chart = window.Chart;
+    let ChartDataLabels = window.ChartDataLabels;
+
     function initKashiwazakiPolls() {
+        Chart = Chart || window.Chart;
+        ChartDataLabels = ChartDataLabels || window.ChartDataLabels;
 
         if (typeof window.kashiwazakiPollAllData === 'undefined') {
             console.warn('kashiwazakiPollAllData object not found. Initializing as empty object.');
@@ -129,6 +135,26 @@
 
                 const chartData = { labels: data.labels, datasets: [{ data: data.counts, backgroundColor: ["#FF6384", "#36A2EB", "#FFCE56", "#4BC0C0", "#9966FF", "#FF9F40", "#E7E9ED", "#7FFFD4", "#FF7F50", "#6495ED", "#FFD700", "#DC143C", "#00FFFF", "#00008B", "#ADFF2F", "#FF69B4", "#F0E68C", "#D2691E"], hoverOffset: isPreview ? 0 : 10 }] };
                 const paddingTop = 60; const paddingBottom = 80;
+                const sidePadding = isPreview ? 30 : 10;
+                // 選択肢が多いときは凡例の行間を詰める。
+                const legendBoxWidth = 15; const legendPadding = data.labels.length > 6 ? 10 : 20;
+                // プレビューは入れ物の見えている範囲（高さ 100px）に円がちょうど収まるようにする。
+                const layoutTop = isPreview ? 48 : paddingTop; const layoutBottom = isPreview ? 88 : paddingBottom;
+
+                // 凡例の 1 行がグラフの幅に収まるように、選択肢の文字だけを短くする（票数と割合は必ず残す）。
+                const fitLegendLabel = (chart, labelText, suffix, maxChars) => {
+                    const chars = Array.from(labelText);
+                    const shorten = (n) => n < chars.length ? chars.slice(0, n).join('') + '...' : labelText;
+                    const measureCtx = chart.ctx;
+                    const available = chart.width - sidePadding * 2 - legendPadding * 2 - legendBoxWidth - Chart.defaults.font.size;
+                    let count = Math.min(chars.length, maxChars);
+                    if (!measureCtx || !(chart.width > 0)) { return shorten(count) + suffix; }
+                    measureCtx.save();
+                    measureCtx.font = `${Chart.defaults.font.size}px ${Chart.defaults.font.family}`;
+                    while (count > 1 && measureCtx.measureText(shorten(count) + suffix).width > available) { count--; }
+                    measureCtx.restore();
+                    return shorten(count) + suffix;
+                };
 
                 const localCustomChartTextPlugin = {
                     id: 'customChartText',
@@ -182,7 +208,7 @@
                             legend: {
                                 display: !isPreview, position: "bottom", align: "center",
                                 labels: {
-                                    boxWidth: 15, padding: 20, generateLabels: function (chart) {
+                                    boxWidth: legendBoxWidth, padding: legendPadding, generateLabels: function (chart) {
                                         const data = chart.data;
                                         if (data.labels && data.labels.length && data.datasets.length) {
                                             const labels = data.labels; const dataset = data.datasets[0]; const counts = dataset.data; const backgroundColors = dataset.backgroundColor;
@@ -193,9 +219,9 @@
                                                     const voteCount = (counts && typeof counts[index] !== 'undefined') ? Number(counts[index]) : 0;
                                                     const percentage = totalVotes > 0 ? ((voteCount / totalVotes) * 100).toFixed(1) : '0.0';
                                                     const labelText = typeof label === 'string' ? label : `項目 ${index + 1}`;
-                                                    const truncatedLabel = labelText.length > maxLabelLength ? labelText.substring(0, maxLabelLength) + '...' : labelText;
-                                                    const text = `${truncatedLabel} (${voteCount}票 / ${percentage}%)`;
-                                                    const fullText = `${labelText} (${voteCount}票 / ${percentage}%)`;
+                                                    const suffix = ` (${voteCount}票 / ${percentage}%)`;
+                                                    const text = fitLegendLabel(chart, labelText, suffix, maxLabelLength);
+                                                    const fullText = labelText + suffix;
                                                     return { text: text, fullText: fullText, fillStyle: backgroundColors[index % backgroundColors.length], strokeStyle: backgroundColors[index % backgroundColors.length], lineWidth: 0, hidden: !chart.getDataVisibility(index), index: index };
                                                 });
                                             } catch (mapError) { console.error(`${logPrefix} Error during legend labels map:`, mapError); return []; }
@@ -227,9 +253,21 @@
                             customChartText: { pollTitle: pollQuestion, siteName: siteName, paddingTop: paddingTop, paddingBottom: paddingBottom, totalVotes: data.total, isPreview: isPreview },
                             datalabels: { display: useDataLabels ? 'auto' : false, formatter: (value, context) => { try { const dataset = context.chart.data.datasets?.[0]; const allData = dataset?.data; if (!allData || !Array.isArray(allData)) { return ''; } const total = allData.reduce((a, b) => a + (Number(b) || 0), 0); const percentage = total > 0 ? ((Number(value) || 0) / total * 100) : 0; return percentage >= 0.1 ? percentage.toFixed(1) + '%' : ''; } catch (e) { console.error(`${logPrefix} Datalabels formatter error:`, e); return ''; } }, color: '#ffffff', textStrokeColor: 'black', textStrokeWidth: 1, font: { weight: 'bold', size: 12 } }
                         },
-                        animation: false, events: isPreview ? [] : Chart.defaults.events, layout: { padding: { top: paddingTop, right: 30, bottom: paddingBottom, left: 30 } }
+                        animation: false, events: isPreview ? [] : Chart.defaults.events, layout: { padding: { top: layoutTop, right: sidePadding, bottom: layoutBottom, left: sidePadding } }
                     };
                 } catch (e) { console.error(`${logPrefix} Error creating chart options:`, e); chartWrapper.innerHTML = '<p style="color:red;">グラフオプションの設定中にエラーが発生しました。</p>'; return; }
+
+                // 凡例の行が多いと下が切れるので、入る高さまでグラフの入れ物を伸ばす（Chart.js は凡例を描画範囲の半分までしか取らない）。
+                const fitChartHeight = (chart) => {
+                    if (!chart || !chart.legend || !chart.legend.lineWidths || !chart.canvas) { return; }
+                    chartWrapper.style.height = '';
+                    const baseHeight = chartWrapper.offsetHeight;
+                    const legendHeight = chart.legend.lineWidths.length * (Chart.defaults.font.size + legendPadding) + legendPadding;
+                    const pieSize = Math.min(280, chart.width - sidePadding * 2);
+                    const needed = Math.ceil(paddingTop + paddingBottom + legendHeight + Math.max(legendHeight, pieSize));
+                    if (baseHeight > 0 && needed > baseHeight) { chartWrapper.style.height = needed + 'px'; }
+                };
+                if (!isPreview) { chartOptions.onResize = (chart) => { setTimeout(() => { if (chart === chartInstance) { fitChartHeight(chart); } }, 0); }; }
 
                 const chartPlugins = [localCustomChartTextPlugin];
                 if (useDataLabels) {
@@ -239,6 +277,7 @@
 
                 try {
                     chartInstance = new Chart(ctx, { type: "pie", data: chartData, options: chartOptions, plugins: chartPlugins });
+                    if (!isPreview) { fitChartHeight(chartInstance); }
                 } catch (error) { console.error(`${logPrefix} Error creating chart instance:`, error); chartWrapper.innerHTML = '<p style="color:red;">グラフの表示に失敗しました。開発者コンソールで詳細を確認してください。</p>'; console.error(`${logPrefix} Chart Data:`, JSON.stringify(chartData)); console.error(`${logPrefix} Chart Plugins being passed:`, chartPlugins.map(p => p?.id || 'Unknown/Invalid Plugin')); return; }
             } // end of showResult
 

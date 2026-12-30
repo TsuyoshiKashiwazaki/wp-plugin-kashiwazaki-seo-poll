@@ -5,10 +5,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 add_action( 'wp_enqueue_scripts', function() {
 
+    // グラフの部品はプラグインに同梱したものを使う（外部の配信元が止まっても表示でき、来訪者の接続先も増やさない）。
     $chart_js_version = '4.4.8';
     wp_register_script(
-        'chart-js',
-        'https://cdn.jsdelivr.net/npm/chart.js@' . $chart_js_version . '/dist/chart.umd.min.js',
+        'kashiwazaki-poll-chart-js',
+        KASHIWAZAKI_POLL_URL . 'assets/js/lib/chart.umd.min.js',
         array(),
         $chart_js_version,
         true
@@ -16,9 +17,9 @@ add_action( 'wp_enqueue_scripts', function() {
 
     $datalabels_version = '2.2.0';
     wp_register_script(
-        'chartjs-plugin-datalabels',
-        'https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@' . $datalabels_version . '/dist/chartjs-plugin-datalabels.min.js',
-        array('chart-js'),
+        'kashiwazaki-poll-chart-datalabels',
+        KASHIWAZAKI_POLL_URL . 'assets/js/lib/chartjs-plugin-datalabels.min.js',
+        array('kashiwazaki-poll-chart-js'),
         $datalabels_version,
         true
     );
@@ -58,7 +59,7 @@ add_action( 'wp_enqueue_scripts', function() {
     wp_register_script(
         'kashiwazaki-poll-frontend-js',
         KASHIWAZAKI_POLL_URL . 'assets/js/poll-frontend.js',
-        array('chart-js', 'chartjs-plugin-datalabels'),
+        array('kashiwazaki-poll-chart-js', 'kashiwazaki-poll-chart-datalabels'),
         $js_version,
         true
     );

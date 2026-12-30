@@ -11,7 +11,7 @@
     <nav class="sidebar">
         <div class="sidebar-header">
             <h2 style="color:#fff;">SEO Poll</h2>
-            <span class="version">v1.0.8</span>
+            <span class="version">v1.0.9</span>
             <img src="images/main-visual.png" alt="" style="width:100%;border-radius:4px;margin-top:8px;">
         </div>
         <ul>
@@ -52,13 +52,17 @@
                 <thead><tr><th>URL</th><th>ページ</th></tr></thead>
                 <tbody>
                     <tr><td><code>/datasets/</code></td><td>データセット一覧（公開中のすべて、10件ずつ）</td></tr>
-                    <tr><td><code>/datasets/page-2/</code> …</td><td>一覧の2ページ目以降</td></tr>
+                    <tr><td><code>/datasets/page-2/</code> …</td><td>一覧の2ページ目以降（無いページ番号は「見つかりません」のページになります）</td></tr>
                     <tr><td><code>/datasets/detail-番号/</code></td><td>データセットの詳細ページ</td></tr>
                     <tr><td><code>/datasets/csv/</code>（xml・yaml・json・svg も同様）</td><td>形式別の一覧（その形式のファイルがあるものだけ、10件ずつ）</td></tr>
                     <tr><td><code>/datasets/csv/detail-番号/</code> など</td><td>形式別ページ（ファイルの中身を表示し、ダウンロードできる）</td></tr>
                     <tr><td><code>/sitemap-poll-datasets.xml</code></td><td>データセット専用のサイトマップ</td></tr>
                 </tbody>
             </table>
+            <div class="callout callout-warning">
+                <p class="callout-title">「datasets」という URL の固定ページがあるとき</p>
+                <p><code>/datasets/</code> にはデータセット一覧が表示され、同じ URL の固定ページや記事は表示されません。管理画面の「データセット一覧」と「基本設定」に、重なっているページの名前を知らせる表示が出ます。そのページの URL スラッグを変えてください。その下の子ページ（<code>/datasets/子ページ/</code>）は、そのまま開けます。新しく作る固定ページは、WordPress が自動で <code>/datasets-2/</code> のような別の URL にします。</p>
+            </div>
             <div class="callout callout-note">
                 <p class="callout-title">サイトのデザインの中に表示されます</p>
                 <p>どのページも、お使いのテーマのヘッダーとフッターの間に表示されます。画面写真の見た目はテーマによって異なります。パンくずリストの表示は、テーマや別のプラグインの機能です（このプラグインは、構造化データのパンくずリストだけを出力できます）。</p>
@@ -80,7 +84,7 @@
                 <tbody>
                     <tr><td>見出し</td><td>基本設定の「一覧ページのタイトル」（既定「集計データ一覧」）</td></tr>
                     <tr><td>導入文</td><td>「以下は、当サイトで実施された調査の集計データセットです。各データをクリックすると、詳細なデータが様々な形式で閲覧・ダウンロードできます。」</td></tr>
-                    <tr><td>カード（1件ごと）</td><td>データセット名（詳細ページへのリンク）、「最終更新: 年/月/日 時:分」または「投票待ち」、詳細な説明、「利用可能な形式:」と形式ごとのリンク、「掲載中のページ」と記事へのリンク</td></tr>
+                    <tr><td>カード（1件ごと）</td><td>データセット名（詳細ページへのリンク）、「最終更新: 年/月/日 時:分」または「投票待ち」（1票も無いとき）、詳細な説明、「利用可能な形式:」と形式ごとのリンク、「掲載中のページ」と記事へのリンク</td></tr>
                     <tr><td>並び順</td><td>最終更新が新しい順（まだ投票が無いものは後ろ）</td></tr>
                     <tr><td>ページ送り</td><td>10件を超えると「前のページ」・番号・「次のページ」</td></tr>
                     <tr><td>0件のとき</td><td>「登録されているデータはありません。」</td></tr>
@@ -104,7 +108,7 @@
                 <thead><tr><th>要素</th><th>内容</th></tr></thead>
                 <tbody>
                     <tr><td>見出し</td><td>データセット名</td></tr>
-                    <tr><td>バッジ</td><td>「投稿 年月日」「更新 年月日」、「調査期間 年月日〜年月日」（まだ投票が無ければ「まだ投票がありません」）、作成者名</td></tr>
+                    <tr><td>バッジ</td><td>「投稿 年月日」「更新 年月日」、「調査期間 年月日〜年月日」（1票も無ければ「まだ投票がありません」。票数を管理画面で入力しただけで、投票の記録が無いときは表示しません）、作成者名</td></tr>
                     <tr><td>説明</td><td>詳細な説明（空なら表示しません）</td></tr>
                     <tr><td>集計結果</td><td>表（列「選択肢」「得票数」「割合」、最下行「総投票数」）と「集計時点: 年/月/日 時:分:秒」。割合は小数第2位まで</td></tr>
                     <tr><td>投票ブロック</td><td>記事と同じ投票ブロック（受付中なら投票できます）。「このデータセットの詳細ページを見る」は表示しません</td></tr>
@@ -134,7 +138,7 @@
                 <tbody>
                     <tr><td>見出し</td><td>「CSV 集計データ一覧」のように、形式名と「一覧ページのタイトル」</td></tr>
                     <tr><td>導入文</td><td>「CSV形式の集計データ一覧です。以下のデータセットをCSV形式で閲覧・ダウンロードできます。」（形式名が入ります）</td></tr>
-                    <tr><td>カード</td><td>データセット名、「最終更新」または「投票待ち」、説明、「CSVデータ:」と形式別ページへのリンク</td></tr>
+                    <tr><td>カード</td><td>データセット名、「最終更新」または「投票待ち」（1票も無いとき）、説明、「CSVデータ:」と形式別ページへのリンク</td></tr>
                     <tr><td>ページ送り</td><td>10件を超えると「←前のページ」・番号・「次のページ→」</td></tr>
                     <tr><td>0件のとき</td><td>「CSV形式のデータはありません。」</td></tr>
                     <tr><td>最下部</td><td>「（一覧ページのタイトル）に戻る」「ホームに戻る」</td></tr>
@@ -153,8 +157,8 @@
                 <tbody>
                     <tr><td>見出し</td><td>「データセット名 - CSV データセット」</td></tr>
                     <tr><td>説明</td><td>詳細な説明</td></tr>
-                    <tr><td>情報枠</td><td>「調査期間」「最終更新」（無ければ「投票待ち」）「総投票数」「投票ページ: 投票する」。受付終了中は「投票ページ: 受付終了（結果を見る）」。リンク先は詳細ページです</td></tr>
-                    <tr><td>（形式） データ</td><td>ファイルの中身をそのまま表示（SVG は画像として表示）</td></tr>
+                    <tr><td>情報枠</td><td>「調査期間」（票数を管理画面で入力しただけのときは表示しません）「最終更新」（1票も無ければ「投票待ち」）「総投票数」「投票ページ: 投票する」。受付終了中は「投票ページ: 受付終了（結果を見る）」。リンク先は詳細ページです</td></tr>
+                    <tr><td>（形式） データ</td><td>ファイルの中身をそのまま表示（SVG は画像として、画面の幅に合わせて表示）</td></tr>
                     <tr><td>掲載中のページ</td><td>投票ブロックを置いている公開済みの記事</td></tr>
                     <tr><td>（形式） Download</td><td>ファイルをダウンロードする青いボタン（例: 「CSV Download」「XML Download」）</td></tr>
                     <tr><td>（形式）一覧に戻る</td><td>形式別の一覧へ戻る（例: 「CSV一覧に戻る」）</td></tr>
@@ -177,7 +181,7 @@
                     <tr><td>CSV</td><td>1行目に設問、次に見出し行（選択肢・票数・割合）、選択肢ごとの行、合計票数、調査期間（票があるとき）、著作権表示、ライセンスの URL。Excel で文字化けしにくい形式で保存されます。数式と誤解される書き出しの文字には対策がしてあります</td></tr>
                     <tr><td>XML</td><td>設問・最終更新・調査期間・著作権・ライセンスなどの情報、合計票数、選択肢ごとの名前・票数・割合</td></tr>
                     <tr><td>YAML／JSON</td><td>番号、設問、最終更新、調査期間（開始・終了）、著作権、ライセンス、合計票数、選択肢ごとの名前・票数・割合</td></tr>
-                    <tr><td>SVG</td><td>800×600 の円グラフの図。上に設問、凡例「選択肢 (xx%)」。0票の選択肢は凡例に出ません。1票も無いときは灰色の円に「No votes yet」</td></tr>
+                    <tr><td>SVG</td><td>円グラフの図（幅800、高さは600から。選択肢が多いときや文字が長いときは、折り返して高さが伸びます）。上に設問、凡例「選択肢 (xx%)」。0票の選択肢は凡例に出ません。1票も無いときは灰色の円に「No votes yet」</td></tr>
                 </tbody>
             </table>
             <ul>
@@ -228,7 +232,7 @@
 
         <footer class="manual-footer">
             <p>作者: <a href="https://www.tsuyoshikashiwazaki.jp/" target="_blank" rel="noopener">柏崎剛</a></p>
-            <p>プラグイン: Kashiwazaki SEO Poll v1.0.8 | <a href="https://github.com/TsuyoshiKashiwazaki/wp-plugin-kashiwazaki-seo-poll" target="_blank" rel="noopener">GitHub</a></p>
+            <p>プラグイン: Kashiwazaki SEO Poll v1.0.9 | <a href="https://github.com/TsuyoshiKashiwazaki/wp-plugin-kashiwazaki-seo-poll" target="_blank" rel="noopener">GitHub</a></p>
         </footer>
     </main>
 

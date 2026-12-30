@@ -15,11 +15,11 @@
 
 /* poll一覧のカスタム列のスタイル */
 .column-dataset_keywords {
-    width: 180px;
+    width: 130px;
 }
 
 .column-shortcode_usage {
-    width: 280px;
+    width: 210px;
 }
 
 .poll-keywords {
@@ -31,8 +31,9 @@
     font-size: 12px;
     line-height: 1.3;
     color: #374151;
-    max-width: 160px;
-    word-wrap: break-word;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
 }
 
 .poll-keywords-empty {
@@ -51,7 +52,7 @@
     margin-bottom: 6px;
     padding: 3px 0;
     border-bottom: 1px solid #f0f0f0;
-    max-width: 260px;
+    max-width: 100%;
 }
 
 .usage-item:last-child {
@@ -226,6 +227,13 @@
 .kspoll-counts-table input.kspoll-count-input { width: 100px; }
 .kspoll-counts-table tfoot th,
 .kspoll-counts-table tfoot td { font-weight: 600; }
+@media screen and (max-width: 782px) {
+    /* スマホの幅では投票数・割合の列を詰めて、選択肢の文字が 1 文字ずつ折り返さないようにする */
+    .kspoll-counts-table th, .kspoll-counts-table td { padding: 8px 6px; }
+    .kspoll-counts-table .kspoll-col-count { width: 104px; }
+    .kspoll-counts-table input.kspoll-count-input { width: 76px; }
+    .kspoll-counts-table .kspoll-col-percent { width: 52px; }
+}
 
 .kspoll-shortcode-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .kspoll-shortcode-row .kspoll-label { font-weight: 600; }

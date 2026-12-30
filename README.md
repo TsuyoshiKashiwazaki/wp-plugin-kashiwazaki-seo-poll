@@ -1,6 +1,6 @@
 # Kashiwazaki SEO Poll
 
-![Version](https://img.shields.io/badge/Version-1.0.8-blue.svg)
+![Version](https://img.shields.io/badge/Version-1.0.9-blue.svg)
 ![WordPress](https://img.shields.io/badge/WordPress-5.6%2B-blue.svg)
 ![PHP](https://img.shields.io/badge/PHP-7.4%2B-purple.svg)
 ![License](https://img.shields.io/badge/License-GPLv2-green.svg)
@@ -135,8 +135,8 @@ Google Dataset検索最適化対応の高機能データ収集プラグイン。
 
 - **WordPress**: 5.6以上
 - **PHP**: 7.4以上
-- **Chart.js**: 4.4.8（CDN経由）
-- **chartjs-plugin-datalabels**: 2.2.0（CDN経由）
+- **Chart.js**: 4.4.8（プラグインに同梱）
+- **chartjs-plugin-datalabels**: 2.2.0（プラグインに同梱）
 
 ## セキュリティ
 

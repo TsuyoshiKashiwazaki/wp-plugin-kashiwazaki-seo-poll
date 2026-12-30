@@ -63,7 +63,7 @@ function kashiwazaki_poll_add_rewrite_rules() {
 add_action('init', 'kashiwazaki_poll_check_rewrite_rules');
 function kashiwazaki_poll_check_rewrite_rules() {
     $rewrite_version = get_option('kashiwazaki_poll_rewrite_version', '1.0');
-    $current_version = '4.2'; // 古いURL構造からのリダイレクト追加版
+    $current_version = '4.3';
 
     // プラグイン有効化後の初回フラッシュ
     if (get_option('kashiwazaki_poll_flush_rewrite_rules')) {
@@ -74,23 +74,38 @@ function kashiwazaki_poll_check_rewrite_rules() {
     if (version_compare($rewrite_version, $current_version, '<')) {
         flush_rewrite_rules();
         update_option('kashiwazaki_poll_rewrite_version', $current_version);
+        if ('1.0' !== $rewrite_version) {
+            add_action('wp_loaded', 'kashiwazaki_poll_move_sitemap', 20);
+        }
     }
-
-    // URL パラメータでのフラッシュ要求対応（デバッグ用）
-    if (isset($_GET['flush_kashiwazaki_rewrite_rules']) && current_user_can('manage_options')) {
-        flush_rewrite_rules();
-        wp_redirect(remove_query_arg('flush_kashiwazaki_rewrite_rules'));
-        exit;
-    }
-
-
 }
 
-// プラグイン有効化時にリライトルールをフラッシュ（メインファイルで処理）
+/**
+ * 前の番号から更新した直後に 1 回だけ、いまの置き場にサイトマップが無ければ作る。
+ */
+function kashiwazaki_poll_move_sitemap() {
+    if ( ! file_exists( kashiwazaki_poll_sitemap_file_path() ) ) {
+        kashiwazaki_poll_generate_sitemap_poll();
+    }
+}
 
-
-
-
+/**
+ * uploads に置いたサイトマップの中身を返す（サイトの一番上にファイルがあるときは、サーバーがそのまま返すのでここには来ない）。
+ */
+function kashiwazaki_poll_serve_sitemap() {
+    $file = kashiwazaki_poll_sitemap_file_path();
+    if ( ! is_file( $file ) && 0 === strpos( $file, kashiwazaki_poll_datasets_base_dir() ) ) {
+        kashiwazaki_poll_generate_sitemap_poll(); // 置き場が変わった直後など、まだ無いときはここで作る
+        clearstatcache();
+    }
+    if ( ! is_file( $file ) || ! is_readable( $file ) ) {
+        return;
+    }
+    status_header( 200 );
+    header( 'Content-Type: application/xml; charset=UTF-8' );
+    readfile( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_readfile -- 自分で作った XML をそのまま返す
+    exit;
+}
 
 add_action( 'wp', 'kashiwazaki_poll_wp_datasets', 1 );
 function kashiwazaki_poll_wp_datasets() {
@@ -108,6 +123,11 @@ function kashiwazaki_poll_wp_datasets() {
         } elseif ( $request_path === $home_path ) {
             $request_path = '';
         }
+    }
+
+    if ( 'sitemap-poll-datasets.xml' === $request_path ) {
+        kashiwazaki_poll_serve_sitemap();
+        return;
     }
 
     // 古いURL構造からのリダイレクト処理: /datasets/poll/{id}/{format}/ → /datasets/{format}/detail-{id}/
@@ -134,15 +154,20 @@ function kashiwazaki_poll_wp_datasets() {
     }
 
     if ($request_path === 'datasets') {
-        kashiwazaki_poll_render_datasets_index_page();
+        if ( false === kashiwazaki_poll_render_datasets_index_page() ) {
+            return;
+        }
         exit;
     }
 
     // ページネーション: /datasets/page-2/
     if (preg_match('/^datasets\/page-(\d+)$/', $request_path, $matches)) {
         global $wp_query;
+        kashiwazaki_poll_redirect_first_page( $matches[1], home_url( '/datasets/' ) );
         $wp_query->set('paged', intval($matches[1]));
-        kashiwazaki_poll_render_datasets_index_page();
+        if ( false === kashiwazaki_poll_render_datasets_index_page() ) {
+            return;
+        }
         exit;
     }
 
@@ -157,15 +182,125 @@ function kashiwazaki_poll_wp_datasets() {
     // フォーマット別一覧ページネーション: /datasets/csv/page-2/
     if (preg_match('/^datasets\/(csv|xml|yaml|json|svg)\/page-(\d+)$/', $request_path, $matches)) {
         global $wp_query;
+        kashiwazaki_poll_redirect_first_page( $matches[2], home_url( "/datasets/{$matches[1]}/" ) );
         $wp_query->set('paged', intval($matches[2]));
-        kashiwazaki_poll_render_format_listing_page($matches[1]);
+        if ( false === kashiwazaki_poll_render_format_listing_page($matches[1]) ) {
+            return;
+        }
         exit;
     }
 
     if (preg_match('/^datasets\/(csv|xml|yaml|json|svg)\/?$/', $request_path, $matches)) {
-        kashiwazaki_poll_render_format_listing_page($matches[1]);
+        if ( false === kashiwazaki_poll_render_format_listing_page($matches[1]) ) {
+            return;
+        }
         exit;
     }
+}
+
+/**
+ * /page-1/（と /page-0/）は 1 ページ目の別の URL になるので、番号の無い URL へ転送する。
+ */
+function kashiwazaki_poll_redirect_first_page( $number, $base_url ) {
+    if ( (int) $number <= 1 ) {
+        wp_safe_redirect( $base_url, 301 );
+        exit;
+    }
+}
+
+/**
+ * 一覧の最後のページより後ろの番号なら、404 の表示に切り替える。
+ *
+ * @return bool 範囲の外だったら true（呼び出し側は一覧を出さずに WordPress の 404 に任せる）
+ */
+function kashiwazaki_poll_handle_out_of_range_page( $paged, $total, $per_page ) {
+    if ( $paged <= max( 1, (int) ceil( $total / $per_page ) ) ) {
+        return false;
+    }
+    global $wp_query;
+    $wp_query->set_404();
+    // 似た名前の記事やページ番号付きの URL への転送はしない（データセットの一覧に無いページなので 404 のまま返す）。
+    remove_action( 'template_redirect', 'redirect_canonical' );
+    status_header( 404 );
+    nocache_headers();
+    return true;
+}
+
+/**
+ * 一覧の 2 ページ目以降の題名・説明に付ける印。1 ページ目は空。
+ */
+function kashiwazaki_poll_page_number_label( $paged ) {
+    return $paged > 1 ? '（' . (int) $paged . 'ページ目）' : '';
+}
+
+/**
+ * 一覧の N ページ目の URL。
+ */
+function kashiwazaki_poll_paged_url( $base_url, $paged ) {
+    return $paged > 1 ? $base_url . 'page-' . (int) $paged . '/' : $base_url;
+}
+
+/**
+ * <title> を出す。テーマが WordPress の title-tag に対応しているときは本体が出すので、ここでは出さない。
+ */
+function kashiwazaki_poll_print_title_tag( $title ) {
+    if ( ! current_theme_supports( 'title-tag' ) ) {
+        echo '<title>' . esc_html( $title ) . "</title>\n";
+    }
+}
+
+/**
+ * 一覧と形式別ページの説明（description）と canonical を出す。説明が空のときは canonical だけを出す。
+ * 出したタグを覚えておき、テーマやほかのプラグインが出した同じ種類のタグを head から取り除く。
+ */
+function kashiwazaki_poll_print_seo_tags( $description, $canonical_url ) {
+    global $kashiwazaki_poll_seo_tags;
+    $kashiwazaki_poll_seo_tags = array();
+    if ( '' !== trim( (string) $description ) ) {
+        $kashiwazaki_poll_seo_tags['description'] = '<meta name="description" content="' . esc_attr( $description ) . '">';
+    }
+    $kashiwazaki_poll_seo_tags['canonical'] = '<link rel="canonical" href="' . esc_url( $canonical_url ) . '">';
+    echo implode( "\n", $kashiwazaki_poll_seo_tags ) . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- 上で無害化済み
+}
+
+/**
+ * このプラグインが組み立てるページの wp_head の出力を受け取り、説明と canonical を 1 つずつにする。
+ */
+function kashiwazaki_poll_unify_seo_tags() {
+    $level = null;
+    add_action( 'wp_head', function() use ( &$level ) {
+        ob_start();
+        $level = ob_get_level();
+    }, PHP_INT_MIN );
+    add_action( 'wp_head', function() use ( &$level ) {
+        // 途中でほかの処理が出力の受け取りを開け閉めしていたら、手を加えずそのまま出す。
+        if ( null !== $level && ob_get_level() === $level ) {
+            echo kashiwazaki_poll_remove_other_seo_tags( ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- head の出力をそのまま出す
+        }
+    }, PHP_INT_MAX );
+}
+
+/**
+ * head の HTML から、このプラグインが出したもの以外の説明と canonical を取り除く。
+ */
+function kashiwazaki_poll_remove_other_seo_tags( $html ) {
+    global $kashiwazaki_poll_seo_tags;
+    $own    = (array) $kashiwazaki_poll_seo_tags;
+    $result = preg_replace_callback(
+        '#<(script|style)\b.*?</\1\s*>|<!--.*?-->|<(?:meta|link)\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>#is',
+        function( $m ) use ( $own ) {
+            if ( preg_match( '#^<meta\b.*?\sname\s*=\s*["\']?description["\'\s/>]#is', $m[0] ) ) {
+                $kind = 'description';
+            } elseif ( preg_match( '#^<link\b.*?\srel\s*=\s*["\']?canonical["\'\s/>]#is', $m[0] ) ) {
+                $kind = 'canonical';
+            } else {
+                return $m[0];
+            }
+            return isset( $own[ $kind ] ) && $own[ $kind ] !== $m[0] ? '' : $m[0];
+        },
+        $html
+    );
+    return null === $result ? $html : $result;
 }
 
 
@@ -316,10 +451,10 @@ function kashiwazaki_poll_output_google_datasets_meta($page_type, $data = null) 
 
     echo '<meta name="DC.creator" content="' . esc_attr($header_data['site_name']) . '">' . "\n";
     echo '<meta name="DC.publisher" content="' . esc_attr($header_data['site_name']) . '">' . "\n";
-    echo '<meta name="DC.rights" content="© ' . date('Y') . ' ' . esc_attr($header_data['site_name']) . '">' . "\n";
+    echo '<meta name="DC.rights" content="© ' . esc_attr( wp_date( 'Y' ) ) . ' ' . esc_attr($header_data['site_name']) . '">' . "\n";
     echo '<meta name="DC.type" content="Dataset">' . "\n";
     echo '<meta name="DC.format" content="text/html">' . "\n";
-    echo '<meta name="DC.language" content="ja">' . "\n";
+    echo '<meta name="DC.language" content="' . esc_attr( get_bloginfo( 'language' ) ) . '">' . "\n";
 
     if ($page_type === 'catalog') {
         // データカタログ用のmeta情報
@@ -440,8 +575,8 @@ function kashiwazaki_poll_output_google_dataset_search_meta($data) {
 function kashiwazaki_poll_get_shortcode_usage($poll_id, $include_unpublished = false) {
     // 1時間キャッシュを確認（キャッシュ時間を短縮）。公開/全件でキャッシュキーを分け、
     // 公開側に未公開投稿が混ざらないようにする。
-    // 公開側のキーは、一般公開されていない投稿タイプを除くようにした版で作り直す（古いキャッシュを使わない）。
-    $cache_key = 'poll_shortcode_usage_' . $poll_id . ( $include_unpublished ? '_all' : '_pubv' );
+    // 数え方を変えたときはキーを変える（古いキャッシュを使わない）。
+    $cache_key = 'poll_shortcode_usage_' . $poll_id . ( $include_unpublished ? '_all2' : '_pub2' );
     $cached_result = get_transient($cache_key);
 
     if ($cached_result !== false) {
@@ -508,20 +643,17 @@ function kashiwazaki_poll_get_shortcode_usage($poll_id, $include_unpublished = f
     foreach ($posts_with_shortcode as $post) {
         $content = $post->post_content;
 
-        // WordPressのショートコード処理と同様のロジックを使用
-        // do_shortcode関数の内部処理を参考にした、より精密なマッチング
-        // id は完全一致で比べる（id="12" の検索で id="123" に一致しないように）。
-        $quoted_id = preg_quote( (string) intval( $poll_id ), '/' );
-        $shortcode_regex = '/\[tk_poll\b[^\]]*(?<![\w-])id\s*=\s*(?:"' . $quoted_id . '"|\'' . $quoted_id . '\'|' . $quoted_id . '(?![0-9]))[^\]]*\]/i';
-
-        $matches = array();
-        $count = preg_match_all($shortcode_regex, $content, $matches);
+        $count = kashiwazaki_poll_count_shortcodes( $content, $poll_id );
 
         if ($count > 0) {
             $post->shortcode_count = $count;
+            unset( $post->post_content ); // 本文はキャッシュに入れない（使うのは題名・種類・回数だけ）
             $valid_posts[] = $post;
         }
     }
+
+    // 同期パターンの中に置いた投票は、そのパターンを使っている記事も「使っている記事」に数える。
+    $valid_posts = kashiwazaki_poll_add_pattern_usage( $valid_posts, $poll_id, $status_in, $all_post_types );
 
     // 結果を1時間キャッシュ（短縮）
     set_transient($cache_key, $valid_posts, HOUR_IN_SECONDS);
@@ -529,17 +661,110 @@ function kashiwazaki_poll_get_shortcode_usage($poll_id, $include_unpublished = f
     return $valid_posts;
 }
 
+/**
+ * 本文の中の、この投票のショートコードの数。
+ * id は完全一致で比べる（id="12" の検索で id="123" に一致しないように）。
+ */
+function kashiwazaki_poll_count_shortcodes( $content, $poll_id ) {
+    $id = preg_quote( (string) intval( $poll_id ), '/' );
+    return (int) preg_match_all( '/\[tk_poll\b[^\]]*(?<![\w-])id\s*=\s*(?:"' . $id . '"|\'' . $id . '\'|' . $id . '(?![0-9]))[^\]]*\]/i', (string) $content );
+}
+
+/**
+ * 同期パターン（wp_block）の中に置いた投票について、そのパターンを使っている記事を足す。
+ * パターンの中のパターンもたどる。
+ *
+ * @param object[] $found      ショートコードを直接書いた記事（ID・post_title・post_type・post_status・shortcode_count）
+ * @param int      $poll_id    投票の番号
+ * @param string   $status_in  調べる状態（SQL の IN の中身。呼び出し元の固定の値だけ）
+ * @param string[] $post_types 調べる投稿タイプ
+ * @return object[]
+ */
+function kashiwazaki_poll_add_pattern_usage( $found, $poll_id, $status_in, $post_types ) {
+    global $wpdb;
+    $blocks = $wpdb->get_results( "SELECT ID, post_content FROM {$wpdb->posts} WHERE post_type = 'wp_block' AND post_status = 'publish' AND post_content LIKE '%[tk_poll%'" );
+    $times  = array(); // パターンの番号 => その中に出てくる投票の数
+    foreach ( $blocks as $block ) {
+        $count = kashiwazaki_poll_count_shortcodes( $block->post_content, $poll_id );
+        if ( $count > 0 ) {
+            $times[ (int) $block->ID ] = $count;
+        }
+    }
+    if ( ! $times ) {
+        return $found;
+    }
+
+    // 本文の中で使っているパターンの番号 => 回数
+    $refs_in = function( $content ) {
+        preg_match_all( '/<!--\s+wp:block\s+\{[^>]*?"ref"\s*:\s*(\d+)/', (string) $content, $m );
+        return array_count_values( array_map( 'intval', $m[1] ) );
+    };
+    // パターンの中のパターン。使っている側のパターンにも数を足していく（回数の上限は、輪になっていても止まるように）。
+    $nested = $wpdb->get_results( "SELECT ID, post_content FROM {$wpdb->posts} WHERE post_type = 'wp_block' AND post_status = 'publish' AND post_content LIKE '%<!-- wp:block %'" );
+    $direct = $times;
+    for ( $depth = 0; $nested && $depth < 5; $depth++ ) {
+        $next = $direct;
+        foreach ( $nested as $block ) {
+            foreach ( $refs_in( $block->post_content ) as $ref => $used ) {
+                if ( isset( $times[ $ref ] ) && (int) $block->ID !== $ref ) {
+                    $next[ (int) $block->ID ] = ( isset( $next[ (int) $block->ID ] ) ? $next[ (int) $block->ID ] : 0 ) + $used * $times[ $ref ];
+                }
+            }
+        }
+        if ( $next === $times ) {
+            break;
+        }
+        $times = $next;
+    }
+
+    $by_id = array();
+    foreach ( $found as $post ) {
+        $by_id[ (int) $post->ID ] = $post;
+    }
+    $types = array_diff( $post_types, array( 'wp_block' ) );
+    if ( ! $types ) {
+        return $found;
+    }
+    $users = $wpdb->get_results(
+        "SELECT ID, post_title, post_type, post_content, post_status FROM {$wpdb->posts}
+         WHERE post_status IN ($status_in)
+         AND post_type IN ('" . implode( "','", array_map( 'esc_sql', $types ) ) . "')
+         AND post_content LIKE '%<!-- wp:block %'"
+    );
+    foreach ( $users as $post ) {
+        $count = 0;
+        foreach ( $refs_in( $post->post_content ) as $ref => $used ) {
+            $count += isset( $times[ $ref ] ) ? $used * $times[ $ref ] : 0;
+        }
+        if ( ! $count ) {
+            continue;
+        }
+        if ( isset( $by_id[ (int) $post->ID ] ) ) {
+            $by_id[ (int) $post->ID ]->shortcode_count += $count;
+            continue;
+        }
+        unset( $post->post_content );
+        $post->shortcode_count    = $count;
+        $by_id[ (int) $post->ID ] = $post;
+    }
+    return array_values( $by_id );
+}
+
 // ショートコード使用状況キャッシュをクリアする関数
 function kashiwazaki_poll_clear_usage_cache($poll_id = null) {
     if ($poll_id) {
         // 特定のアンケートのキャッシュをクリア（公開/全件の両キー）
-        delete_transient('poll_shortcode_usage_' . $poll_id . '_pubv');
-        delete_transient('poll_shortcode_usage_' . $poll_id . '_pub'); // 旧キー
-        delete_transient('poll_shortcode_usage_' . $poll_id . '_all');
-        delete_transient('poll_shortcode_usage_' . $poll_id); // 旧キー互換
+        delete_transient('poll_shortcode_usage_' . $poll_id . '_pub2');
+        delete_transient('poll_shortcode_usage_' . $poll_id . '_all2');
     } else {
         // 全アンケートのキャッシュをクリア
         global $wpdb;
+        if ( wp_using_ext_object_cache() ) {
+            // オブジェクトキャッシュのあるサイトでは、一時データがデータベースに無いので 1 件ずつ消す。
+            foreach ( get_posts( array( 'post_type' => 'poll', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids' ) ) as $cached_poll_id ) {
+                kashiwazaki_poll_clear_usage_cache( $cached_poll_id );
+            }
+        }
         $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_poll_shortcode_usage_%'");
         $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_timeout_poll_shortcode_usage_%'");
     }
@@ -646,6 +871,48 @@ function kashiwazaki_poll_render_format_listing_page($format_type) {
     $color_theme = $theme_data['name'];
     $current_theme = $theme_data['colors'];
 
+    // ページネーション設定
+    $paged = max( 1, (int) get_query_var( 'paged' ) );
+    $posts_per_page = 10;
+
+    // 全投稿を取得して最新投票時刻順にソート
+    $all_polls = get_posts(array(
+        'post_type'      => 'poll',
+        'post_status'    => 'publish',
+        'has_password'   => false, // パスワード保護されたデータセットは載せない
+        'numberposts'    => -1, // 全投稿を取得
+        'orderby'        => 'ID',
+        'order'          => 'ASC',
+    ));
+
+    // 当該フォーマットのデータファイルを持つpollのみに限定する。
+    // （件数・ページ数を実表示対象と一致させ、ファイル無pollによるページングのズレを防ぐ。
+    //  表示ループ側の file_exists スキップより前にここで除外する。）
+    $all_polls = array_values( array_filter( $all_polls, function( $p ) use ( $format_type ) {
+        $fp = kashiwazaki_poll_get_dataset_file_path( $p->ID, $format_type );
+        return $fp && file_exists( $fp );
+    } ) );
+
+    // 最新投票時刻順にソート
+    usort($all_polls, function($a, $b) {
+        $last_vote_a = kashiwazaki_poll_get_last_updated_time( $a->ID );
+        $last_vote_b = kashiwazaki_poll_get_last_updated_time( $b->ID );
+
+        // 降順（最新順）
+        return $last_vote_b - $last_vote_a;
+    });
+
+    // 総投稿数を取得
+    $total_polls = count($all_polls);
+
+    if ( kashiwazaki_poll_handle_out_of_range_page( $paged, $total_polls, $posts_per_page ) ) {
+        return false;
+    }
+
+    // ページネーション用にスライス
+    $offset = ($paged - 1) * $posts_per_page;
+    $polls = array_slice($all_polls, $offset, $posts_per_page);
+
     status_header(200);
     nocache_headers();
 
@@ -660,14 +927,19 @@ function kashiwazaki_poll_render_format_listing_page($format_type) {
 
     $format_display_name = $format_names[$format_type] ?? strtoupper($format_type);
     $page_title = $format_display_name . ' ' . kashiwazaki_poll_get_dataset_page_title();
+    $document_title = $page_title . kashiwazaki_poll_page_number_label( $paged ) . ' - ' . get_bloginfo( 'name' );
 
     // SEOメタデータをwp_headフックで出力
-    add_action('wp_head', function() use ($page_title, $format_display_name, $format_type, $current_theme, $color_theme) {
+    kashiwazaki_poll_unify_seo_tags();
+    add_action('wp_head', function() use ($document_title, $paged, $format_display_name, $format_type, $current_theme, $color_theme) {
         ?>
-        <title><?php echo esc_html($page_title); ?> - <?php echo esc_html(get_bloginfo('name')); ?></title>
-        <meta name="description" content="<?php echo esc_attr($format_display_name); ?>形式の集計データ一覧です。当サイトで実施された調査の<?php echo esc_attr($format_display_name); ?>データセットを閲覧・ダウンロードできます。">
-        <meta name="robots" content="index, follow">
-        <link rel="canonical" href="<?php echo esc_url(home_url("/datasets/{$format_type}/")); ?>">
+        <?php kashiwazaki_poll_print_title_tag( $document_title ); ?>
+        <?php
+        kashiwazaki_poll_print_seo_tags(
+            $format_display_name . '形式の集計データ一覧です。当サイトで実施された調査の' . $format_display_name . 'データセットを閲覧・ダウンロードできます。' . kashiwazaki_poll_page_number_label( $paged ),
+            kashiwazaki_poll_paged_url( home_url( "/datasets/{$format_type}/" ), $paged )
+        );
+        ?>
 
         <!-- Google Datasets用meta情報 -->
         <?php kashiwazaki_poll_output_google_datasets_meta('format_listing', array('format' => $format_type)); ?>
@@ -688,6 +960,7 @@ function kashiwazaki_poll_render_format_listing_page($format_type) {
             max-width: 800px;
             margin: 0 auto;
             padding: 20px;
+            overflow-wrap: anywhere;
         }
         .kashiwazaki-datasets-page h1 {
             border-bottom: 3px solid <?php echo $current_theme['accent_color']; ?>;
@@ -821,47 +1094,9 @@ function kashiwazaki_poll_render_format_listing_page($format_type) {
     });
 
     // ページタイトルをフィルター
-    add_filter('pre_get_document_title', function() use ($page_title) {
-        return $page_title . ' - ' . get_bloginfo('name');
+    add_filter('pre_get_document_title', function() use ($document_title) {
+        return $document_title;
     });
-
-    // ページネーション設定
-    $paged = (get_query_var('paged')) ? get_query_var('paged') : 1;
-    $posts_per_page = 10;
-
-    // 全投稿を取得して最新投票時刻順にソート
-    $all_polls = get_posts(array(
-        'post_type'      => 'poll',
-        'post_status'    => 'publish',
-        'has_password'   => false, // パスワード保護されたデータセットは載せない
-        'numberposts'    => -1, // 全投稿を取得
-        'orderby'        => 'ID',
-        'order'          => 'ASC',
-    ));
-
-    // 当該フォーマットのデータファイルを持つpollのみに限定する。
-    // （件数・ページ数を実表示対象と一致させ、ファイル無pollによるページングのズレを防ぐ。
-    //  表示ループ側の file_exists スキップより前にここで除外する。）
-    $all_polls = array_values( array_filter( $all_polls, function( $p ) use ( $format_type ) {
-        $fp = kashiwazaki_poll_get_dataset_file_path( $p->ID, $format_type );
-        return $fp && file_exists( $fp );
-    } ) );
-
-    // 最新投票時刻順にソート
-    usort($all_polls, function($a, $b) {
-        $last_vote_a = kashiwazaki_poll_get_last_updated_time( $a->ID );
-        $last_vote_b = kashiwazaki_poll_get_last_updated_time( $b->ID );
-
-        // 降順（最新順）
-        return $last_vote_b - $last_vote_a;
-    });
-
-    // 総投稿数を取得
-    $total_polls = count($all_polls);
-
-    // ページネーション用にスライス
-    $offset = ($paged - 1) * $posts_per_page;
-    $polls = array_slice($all_polls, $offset, $posts_per_page);
 
     // $wp_query を完全に設定（他のプラグイン・テーマとの互換性のため）
     global $wp_query;
@@ -903,7 +1138,7 @@ function kashiwazaki_poll_render_format_listing_page($format_type) {
     $wp_query->is_home = false;
     $wp_query->is_front_page = false;
 
-    get_header();
+    kashiwazaki_poll_get_header();
     ?>
 
     <?php if (function_exists('kspb_display_breadcrumbs')) : kspb_display_breadcrumbs(); endif; ?>
@@ -936,7 +1171,7 @@ function kashiwazaki_poll_render_format_listing_page($format_type) {
                                 ?>
                                 <?php if ($last_vote_time > 0): ?>
                                     <span class="last-updated-tag">最終更新: <?php echo wp_date('Y/m/d H:i', $last_vote_time); ?></span>
-                                <?php else: ?>
+                                <?php elseif ( kashiwazaki_poll_has_no_votes( $poll_id ) ): ?>
                                     <span class="last-updated-tag no-votes">投票待ち</span>
                                 <?php endif; ?>
                             </div>
@@ -973,26 +1208,15 @@ function kashiwazaki_poll_render_format_listing_page($format_type) {
         </div>
     </div>
 
-    <?php get_footer(); ?>
+    <?php kashiwazaki_poll_get_footer(); ?>
 <?php
 }
 
 
 
 function kashiwazaki_poll_render_datasets_index_page() {
-    status_header(200);
-    nocache_headers();
-
-    // SEOメタデータをwp_headフックで出力
-    add_action('wp_head', 'kashiwazaki_poll_output_datasets_head_meta');
-
-    // ページタイトルをフィルター
-    add_filter('pre_get_document_title', function() {
-        return kashiwazaki_poll_get_dataset_page_title() . ' - ' . get_bloginfo('name');
-    });
-
     // ページネーション設定
-    $paged = (get_query_var('paged')) ? get_query_var('paged') : 1;
+    $paged = max( 1, (int) get_query_var( 'paged' ) );
     $posts_per_page = 10;
 
     // 全投稿を取得して最新投票時刻順にソート
@@ -1014,8 +1238,27 @@ function kashiwazaki_poll_render_datasets_index_page() {
     });
 
     $total_polls = count($all_polls);
+    if ( kashiwazaki_poll_handle_out_of_range_page( $paged, $total_polls, $posts_per_page ) ) {
+        return false;
+    }
     $offset = ($paged - 1) * $posts_per_page;
     $polls = array_slice($all_polls, $offset, $posts_per_page);
+
+    status_header(200);
+    nocache_headers();
+
+    // SEOメタデータをwp_headフックで出力
+    kashiwazaki_poll_unify_seo_tags();
+    add_action('wp_head', 'kashiwazaki_poll_output_datasets_head_meta');
+
+    // ページタイトルをフィルター
+    $document_title = kashiwazaki_poll_get_dataset_page_title() . kashiwazaki_poll_page_number_label( $paged ) . ' - ' . get_bloginfo( 'name' );
+    add_filter('pre_get_document_title', function() use ($document_title) {
+        return $document_title;
+    });
+    add_action('wp_head', function() use ($document_title) {
+        kashiwazaki_poll_print_title_tag( $document_title );
+    });
 
     // $wp_query を完全に設定（他のプラグイン・テーマとの互換性のため）
     global $wp_query;
@@ -1057,7 +1300,7 @@ function kashiwazaki_poll_render_datasets_index_page() {
     $wp_query->is_home = false;
     $wp_query->is_front_page = false;
 
-    get_header();
+    kashiwazaki_poll_get_header();
     ?>
 
     <?php if (function_exists('kspb_display_breadcrumbs')) : kspb_display_breadcrumbs(); endif; ?>
@@ -1087,7 +1330,7 @@ function kashiwazaki_poll_render_datasets_index_page() {
                                 ?>
                                 <?php if ($last_vote_time > 0): ?>
                                     <span class="last-updated-tag meta-badge date-badge">最終更新: <?php echo wp_date('Y/m/d H:i', $last_vote_time); ?></span>
-                                <?php else: ?>
+                                <?php elseif ( kashiwazaki_poll_has_no_votes( $poll_id ) ): ?>
                                     <span class="last-updated-tag meta-badge no-votes">投票待ち</span>
                                 <?php endif; ?>
                             </div>
@@ -1204,6 +1447,14 @@ function kashiwazaki_poll_render_datasets_index_page() {
     </style>
     <style>
     /* データセット一覧ページ専用スタイル */
+    .datasets-archive-page,
+    .datasets-archive-page * {
+        box-sizing: border-box; /* 余白の分だけボタンが枠からはみ出さないように */
+    }
+    .datasets-archive-page {
+        overflow-wrap: anywhere;
+    }
+
     .dataset-polls-grid {
         display: grid;
         gap: 24px;
@@ -1239,6 +1490,7 @@ function kashiwazaki_poll_render_datasets_index_page() {
 
     .dataset-polls-grid .poll-header h2 {
         margin: 0;
+        background: transparent; /* テーマの見出しの背景色と、リンクの文字色が重なって読めなくなるのを防ぐ */
         font-size: 1.25rem;
         line-height: 1.4;
         flex: 1;
@@ -1500,7 +1752,7 @@ function kashiwazaki_poll_render_datasets_index_page() {
     </style>
 
     <?php
-    get_footer();
+    kashiwazaki_poll_get_footer();
 }
 
 function kashiwazaki_poll_get_single_dataset_structured_data( $poll_id, $file_type ) {
@@ -1537,38 +1789,7 @@ function kashiwazaki_poll_get_single_dataset_structured_data( $poll_id, $file_ty
         $poll_license = 'https://creativecommons.org/licenses/by/4.0/';
     }
 
-    $site_organization_name = get_bloginfo('name');
-    $site_organization_url = home_url();
-    $site_admin_email = get_bloginfo('admin_email');
-
-    // Creator情報を設定から取得
-    $plugin_settings = get_option( 'kashiwazaki_poll_settings', array(
-        'creator_type' => 'organization_only',
-        'creator_person_name' => '',
-        'creator_person_url' => '',
-        'creator_organization_name' => get_bloginfo('name'),
-        'creator_organization_url' => home_url(),
-        'creator_organization_email' => ''
-    ) );
-
-    $creator_info = [];
-
-    if ( $plugin_settings['creator_type'] === 'person_only' || $plugin_settings['creator_type'] === 'both' ) {
-        $person_name = !empty($plugin_settings['creator_person_name']) ? $plugin_settings['creator_person_name'] : 'Unknown';
-        $person_url = !empty($plugin_settings['creator_person_url']) ? $plugin_settings['creator_person_url'] : $site_organization_url;
-
-        $creator_info[] = [
-            "@type" => "Person",
-            "name" => $person_name,
-            "url" => $person_url
-        ];
-    }
-
-    if ( $plugin_settings['creator_type'] === 'organization_only' || $plugin_settings['creator_type'] === 'both' ) {
-        $org_name = !empty($plugin_settings['creator_organization_name']) ? $plugin_settings['creator_organization_name'] : $site_organization_name;
-        $org_url = !empty($plugin_settings['creator_organization_url']) ? $plugin_settings['creator_organization_url'] : $site_organization_url;
-        $creator_info[] = kashiwazaki_poll_ld_organization_creator( $org_name, $org_url );
-    }
+    $creator_info = kashiwazaki_poll_ld_creators();
 
     $options_data = kashiwazaki_poll_get_display_options( $poll_id );
     $current_counts = get_post_meta( $poll_id, '_kashiwazaki_poll_counts', true );
@@ -1658,7 +1879,7 @@ function kashiwazaki_poll_get_single_dataset_structured_data( $poll_id, $file_ty
         "version" => ( '' !== (string) kashiwazaki_poll_decode_stored_text( get_post_meta( $poll_id, 'dataset_version', true ) ) ) ? (string) kashiwazaki_poll_decode_stored_text( get_post_meta( $poll_id, 'dataset_version', true ) ) : '1.0',
         "includedInDataCatalog" => [
             "@type" => "DataCatalog",
-            "name" => $site_organization_name . ' 調査データカタログ',
+            "name" => kashiwazaki_poll_ld_catalog_name(),
             "url" => kashiwazaki_poll_get_dataset_index_url()
         ],
         "variableMeasured" => $variableMeasured,
@@ -1669,7 +1890,7 @@ function kashiwazaki_poll_get_single_dataset_structured_data( $poll_id, $file_ty
         $structured_data["keywords"] = array_values( array_unique( $keywords ) );
     }
 
-    $plugin_settings = get_option( 'kashiwazaki_poll_settings', array('structured_data_provider' => 1) );
+    $plugin_settings = get_option( 'kashiwazaki_poll_settings', array('structured_data_provider' => 0) );
     if ( isset($plugin_settings['structured_data_provider']) && $plugin_settings['structured_data_provider'] == 1 ) {
         $structured_data["provider"] = [
             "@type" => "Person",
@@ -1686,10 +1907,14 @@ function kashiwazaki_poll_get_single_dataset_structured_data( $poll_id, $file_ty
 }
 
 function kashiwazaki_poll_output_datasets_head_meta() {
+    $paged = max( 1, (int) get_query_var( 'paged' ) );
     ?>
-    <meta name="description" content="<?php esc_attr_e( 'このページでは、当サイトで公開している調査の集計データを一覧で閲覧できます。各データセットはCSV、XML、YAML、JSON、SVG形式で提供されています。', 'kashiwazaki-seo-poll' ); ?>">
-    <meta name="robots" content="index, follow">
-    <link rel="canonical" href="<?php echo esc_url( kashiwazaki_poll_get_dataset_index_url() ); ?>">
+    <?php
+    kashiwazaki_poll_print_seo_tags(
+        __( 'このページでは、当サイトで公開している調査の集計データを一覧で閲覧できます。各データセットはCSV、XML、YAML、JSON、SVG形式で提供されています。', 'kashiwazaki-seo-poll' ) . kashiwazaki_poll_page_number_label( $paged ),
+        kashiwazaki_poll_paged_url( kashiwazaki_poll_get_dataset_index_url(), $paged )
+    );
+    ?>
 
     <!-- Google Datasets用meta情報 -->
     <?php kashiwazaki_poll_output_google_datasets_meta('catalog'); ?>
@@ -1711,14 +1936,13 @@ function kashiwazaki_poll_output_datasets_head_meta() {
     $catalog = array(
         '@context'            => 'https://schema.org/',
         '@type'               => 'DataCatalog',
-        'name'                => get_bloginfo( 'name' ) . ' 集計データカタログ',
+        'name'                => kashiwazaki_poll_ld_catalog_name(),
         'description'         => '当サイトで公開している調査の集計データを一覧で閲覧できます。各データセットはCSV、XML、YAML、JSON、SVG形式で提供されています。',
         'url'                 => kashiwazaki_poll_get_dataset_index_url(),
         'publisher'           => kashiwazaki_poll_ld_publisher(),
-        'license'             => 'https://creativecommons.org/licenses/by/4.0/',
         'dateModified'        => $catalog_last_modified ? gmdate( 'c', strtotime( $catalog_last_modified . ' UTC' ) ) : gmdate( 'c' ),
         'isAccessibleForFree' => true,
-        'inLanguage'          => get_locale(),
+        'inLanguage'          => get_bloginfo( 'language' ), // BCP 47 の形（en_US ではなく en-US）
     );
     echo '<script type="application/ld+json">' . wp_json_encode( $catalog, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_HEX_TAG | JSON_HEX_AMP ) . '</script>' . "\n";
 }
@@ -1831,11 +2055,14 @@ function kashiwazaki_poll_output_standalone_dataset_page($data) {
     nocache_headers();
 
     // SEOメタデータをwp_headフックで出力
+    remove_action( 'wp_head', 'rel_canonical' );
+    kashiwazaki_poll_unify_seo_tags();
     add_action('wp_head', function() use ( $data, $page_title, $site_name, $color_theme, $current_theme ) {
         ?>
-        <title><?php echo esc_html($page_title); ?> - <?php echo esc_html($site_name); ?></title>
-        <meta name="description" content="<?php echo esc_attr($data['poll_description']); ?>">
+        <?php kashiwazaki_poll_print_title_tag( $page_title . ' - ' . $site_name ); ?>
         <?php
+        // canonical は、形式別のページの内容をまとめた詳細ページに向ける。
+        kashiwazaki_poll_print_seo_tags( $data['poll_description'], home_url( "/datasets/detail-{$data['poll_id']}/" ) );
         // データセットキーワードをmeta keywordsとして出力
         $poll_keywords = kashiwazaki_poll_decode_stored_text( get_post_meta( $data['poll_id'], 'dataset_keywords', true ) );
         if (!empty($poll_keywords)) {
@@ -1846,13 +2073,6 @@ function kashiwazaki_poll_output_standalone_dataset_page($data) {
             }
         }
         ?>
-        <meta name="robots" content="index, follow">
-        <?php
-        // フォーマット別ページのcanonicalを中央のデータセット詳細ページに集約
-        $canonical_url = home_url( "/datasets/detail-{$data['poll_id']}/" );
-        ?>
-        <link rel="canonical" href="<?php echo esc_url($canonical_url); ?>">
-
         <!-- Google Datasets用meta情報 -->
         <?php
         kashiwazaki_poll_output_google_datasets_meta('single_dataset', $data);
@@ -1889,6 +2109,7 @@ function kashiwazaki_poll_output_standalone_dataset_page($data) {
             max-width: 800px;
             margin: 0 auto;
             padding: 20px;
+            overflow-wrap: anywhere; /* 切れ目のない長い題名・説明でも画面からはみ出さない */
         }
         .dataset-meta {
             background: #f9f9f9;
@@ -1900,6 +2121,10 @@ function kashiwazaki_poll_output_standalone_dataset_page($data) {
         .svg-content {
             text-align: center;
             margin: 20px 0;
+        }
+        .svg-content svg {
+            max-width: 100%; /* スマホの幅でもグラフ全体が見えるように縮める */
+            height: auto;
         }
         .dataset-actions {
             margin-top: 30px;
@@ -1933,11 +2158,12 @@ function kashiwazaki_poll_output_standalone_dataset_page($data) {
             background: #0073aa;
             color: white;
         }
-        pre {
+        .kashiwazaki-dataset-page pre {
             background: #f4f4f4;
             padding: 20px;
             border-radius: 8px;
             overflow-x: auto;
+            overflow-wrap: normal;
             border: 1px solid #ddd;
         }
         .chart-container {
@@ -2036,7 +2262,7 @@ function kashiwazaki_poll_output_standalone_dataset_page($data) {
     $wp_query->is_home = false;
     $wp_query->is_front_page = false;
 
-    get_header();
+    kashiwazaki_poll_get_header();
     ?>
 
     <?php if (function_exists('kspb_display_breadcrumbs')) : kspb_display_breadcrumbs(); endif; ?>
@@ -2053,20 +2279,20 @@ function kashiwazaki_poll_output_standalone_dataset_page($data) {
                     $survey_start = wp_date('Y年m月d日', $survey_period['start']);
                     $survey_end = wp_date('Y年m月d日', $survey_period['end']);
                     echo '<p><strong>調査期間:</strong> ' . esc_html($survey_start) . '〜' . esc_html($survey_end) . '</p>';
-                } else {
+                } elseif ( kashiwazaki_poll_has_no_votes( $data['poll_id'] ) ) {
                     echo '<p><strong>調査期間:</strong> まだ投票がありません</p>';
                 }
                 ?>
-                <p><strong>最終更新:</strong> <?php
+                <?php
                 // 最新投票時刻を取得（リストページと同じロジック）
                 $last_vote_time = kashiwazaki_poll_get_last_updated_time( $data['poll_id'] );
 
                 if ($last_vote_time > 0) {
-                    echo wp_date('Y/m/d H:i:s', $last_vote_time);
-                } else {
-                    echo '投票待ち';
+                    echo '<p><strong>最終更新:</strong> ' . esc_html( wp_date( 'Y/m/d H:i:s', $last_vote_time ) ) . '</p>';
+                } elseif ( kashiwazaki_poll_has_no_votes( $data['poll_id'] ) ) {
+                    echo '<p><strong>最終更新:</strong> 投票待ち</p>';
                 }
-            ?></p>
+                ?>
                 <p><strong>総投票数:</strong> <?php echo $data['total_votes']; ?>票</p>
                 <?php if ( kashiwazaki_poll_is_locked( $data['poll_id'] ) ) : ?>
                 <p><strong>投票ページ:</strong> 受付終了（<a href="<?php echo esc_url(get_permalink($data['poll_id'])); ?>" style="color: <?php echo esc_attr( $current_theme['link_color'] ); ?>;">結果を見る</a>）</p>
@@ -2103,7 +2329,7 @@ function kashiwazaki_poll_output_standalone_dataset_page($data) {
         </div>
 
         <?php
-        get_footer();
+        kashiwazaki_poll_get_footer();
 
         // グローバル変数をリセット（他のコードへの影響を防ぐ）
         wp_reset_postdata();

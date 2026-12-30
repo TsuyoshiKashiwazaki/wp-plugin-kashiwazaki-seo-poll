@@ -163,6 +163,21 @@ function kashiwazaki_poll_render_admin_tabs() {
     echo '</nav></div>';
 }
 
+// 記事や固定ページの URL がデータセット一覧と重なっているとき、このプラグインの画面で知らせる
+add_action( 'admin_notices', 'kashiwazaki_poll_url_conflict_notice' );
+function kashiwazaki_poll_url_conflict_notice() {
+    $screen = get_current_screen();
+    if ( ! $screen || ( 'poll' !== $screen->post_type && false === strpos( $screen->id, 'kashiwazaki_poll_settings' ) ) ) {
+        return;
+    }
+    $conflict = kashiwazaki_poll_find_url_conflict();
+    if ( $conflict ) {
+        $title = $conflict->post_title ? $conflict->post_title : '(タイトルなし)';
+        $link  = get_edit_post_link( $conflict->ID );
+        echo '<div class="notice notice-warning"><p>「' . ( $link ? '<a href="' . esc_url( $link ) . '">' . esc_html( $title ) . '</a>' : esc_html( $title ) ) . '」の URL が、データセット一覧と同じ ' . esc_html( home_url( '/datasets/' ) ) . ' になっています。この URL にはデータセット一覧が表示され、「' . esc_html( $title ) . '」は表示されません。記事や固定ページの URL スラッグを変えてください。</p></div>';
+    }
+}
+
 // 管理画面にキャッシュクリア完了メッセージを表示
 add_action( 'admin_notices', 'kashiwazaki_poll_admin_notices' );
 function kashiwazaki_poll_admin_notices() {
@@ -255,6 +270,44 @@ function kashiwazaki_poll_handle_toggle_lock() {
     exit;
 }
 
+/**
+ * データセットの中身（票数・キーワード）を見てよい人か。だれでも見られるものか、本人が開けるもののとき true。
+ */
+function kashiwazaki_poll_can_view_details( $post_id ) {
+    return kashiwazaki_poll_can_embed( get_post( $post_id ) )
+        || ( current_user_can( 'read_post', $post_id ) && '' === (string) get_post_field( 'post_password', $post_id ) )
+        || current_user_can( 'edit_post', $post_id );
+}
+
+/**
+ * データセット一覧（/datasets/）と同じ URL になっている、公開中の記事や固定ページ。無ければ null。
+ */
+function kashiwazaki_poll_find_url_conflict( $statuses = array( 'publish' ) ) {
+    $posts = get_posts( array(
+        'name'        => 'datasets',
+        'post_type'   => array_values( get_post_types( array( 'public' => true ) ) ),
+        'post_status' => $statuses,
+        'numberposts' => 20,
+    ) );
+    foreach ( $posts as $post ) {
+        if ( untrailingslashit( get_permalink( $post ) ) === untrailingslashit( home_url( '/datasets/' ) ) ) {
+            return $post;
+        }
+    }
+    return null;
+}
+
+// 新しく作る記事や固定ページの URL が /datasets/ にならないようにする（WordPress が自動で「datasets-2」にする）。
+// すでにその URL で公開しているページは、保存しただけで URL が変わらないように、そのままにする（管理画面で知らせる）。
+add_filter( 'wp_unique_post_slug_is_bad_hierarchical_slug', 'kashiwazaki_poll_reserve_page_slug', 10, 4 );
+function kashiwazaki_poll_reserve_page_slug( $is_bad, $slug, $post_type, $post_parent ) {
+    return $is_bad || ( 'page' === $post_type && 'datasets' === $slug && ! $post_parent && ! kashiwazaki_poll_find_url_conflict( array( 'publish', 'private', 'future' ) ) );
+}
+add_filter( 'wp_unique_post_slug_is_bad_flat_slug', 'kashiwazaki_poll_reserve_post_slug', 10, 3 );
+function kashiwazaki_poll_reserve_post_slug( $is_bad, $slug, $post_type ) {
+    return $is_bad || ( 'post' === $post_type && 'datasets' === $slug && '/%postname%' === untrailingslashit( (string) get_option( 'permalink_structure' ) ) && ! kashiwazaki_poll_find_url_conflict( array( 'publish', 'private', 'future' ) ) );
+}
+
 // 管理画面の投稿一覧にカスタム列を追加
 add_filter( 'manage_poll_posts_columns', 'kashiwazaki_poll_add_admin_columns' );
 function kashiwazaki_poll_add_admin_columns( $columns ) {
@@ -275,6 +328,11 @@ function kashiwazaki_poll_add_admin_columns( $columns ) {
 // カスタム列の内容を表示
 add_action( 'manage_poll_posts_custom_column', 'kashiwazaki_poll_show_admin_columns', 10, 2 );
 function kashiwazaki_poll_show_admin_columns( $column, $post_id ) {
+    // 一覧には、ほかの人の下書きや非公開のデータセットも題名だけ並ぶ。中身を見る権限が無い人には、票数やキーワードを出さない。
+    if ( in_array( $column, array( 'poll_votes', 'dataset_keywords' ), true ) && ! kashiwazaki_poll_can_view_details( $post_id ) ) {
+        echo '—';
+        return;
+    }
     if ( $column === 'poll_status' ) {
         if ( kashiwazaki_poll_is_locked( $post_id ) ) {
             echo '<span class="kspoll-list-badge is-locked">🔒 締切</span>';

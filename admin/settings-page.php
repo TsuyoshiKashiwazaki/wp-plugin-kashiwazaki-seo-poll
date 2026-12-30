@@ -474,7 +474,7 @@ function kashiwazaki_poll_settings_page_html() {
         <?php echo $sitemap_regenerate_message; ?>
         <?php
         $sitemap_url = home_url( 'sitemap-poll-datasets.xml' );
-        $sitemap_file_path = ABSPATH . 'sitemap-poll-datasets.xml';
+        $sitemap_file_path = kashiwazaki_poll_sitemap_file_path();
         $sitemap_exists = file_exists( $sitemap_file_path );
         ?>
         <p>
@@ -518,17 +518,18 @@ function kashiwazaki_poll_settings_page_html() {
             var creatorType = $('#kashiwazaki_poll_creator_type').val();
 
             // Hide all fields first
-            $('#creator_person_fields').hide();
-            $('#creator_organization_fields').hide();
+            // 見出しだけが残らないように、項目の行ごと出し入れする。
+            $('#creator_person_fields').hide().closest('tr').hide();
+            $('#creator_organization_fields').hide().closest('tr').hide();
 
             // Show appropriate fields based on selection
             if (creatorType === 'person_only') {
-                $('#creator_person_fields').show();
+                $('#creator_person_fields').show().closest('tr').show();
             } else if (creatorType === 'organization_only') {
-                $('#creator_organization_fields').show();
+                $('#creator_organization_fields').show().closest('tr').show();
             } else if (creatorType === 'both') {
-                $('#creator_person_fields').show();
-                $('#creator_organization_fields').show();
+                $('#creator_person_fields').show().closest('tr').show();
+                $('#creator_organization_fields').show().closest('tr').show();
             }
         }
 

@@ -11,7 +11,7 @@
     <nav class="sidebar">
         <div class="sidebar-header">
             <h2 style="color:#fff;">SEO Poll</h2>
-            <span class="version">v1.0.8</span>
+            <span class="version">v1.0.9</span>
             <img src="images/main-visual.png" alt="" style="width:100%;border-radius:4px;margin-top:8px;">
         </div>
         <ul>
@@ -73,7 +73,7 @@
                 <tbody>
                     <tr><td>上部の文字</td><td>設問（長い場合は2行まで）</td></tr>
                     <tr><td>扇形の数字</td><td>各選択肢の割合（%）。ごく小さい割合は表示しません</td></tr>
-                    <tr><td>凡例</td><td>「選択肢名 (N票 / xx.x%)」。15文字を超える選択肢名は「...」で省略され、マウスを載せると全文が表示されます</td></tr>
+                    <tr><td>凡例</td><td>「選択肢名 (N票 / xx.x%)」。15文字を超える選択肢名と、画面の幅に収まらない選択肢名は「...」で省略され、マウスを載せると全文が表示されます。選択肢が多いときは、全部の行が入るようにグラフの高さが伸びます</td></tr>
                     <tr><td>投票総数 N 票</td><td>全選択肢の合計（<a href="embed.html#embed-only">記事への埋め込み専用</a>のデータセットでは「合計 N 票」）</td></tr>
                     <tr><td>© サイト名 年</td><td>グラフの出典表記</td></tr>
                     <tr><td>色</td><td>選択肢の順に決まった色で塗り分けます（基本設定のカラーテーマでは変わりません）</td></tr>
@@ -116,7 +116,7 @@
                 <thead><tr><th>メッセージ</th><th>原因</th><th>対処</th></tr></thead>
                 <tbody>
                     <tr><td>まだ投票がありません。</td><td>1票も無い</td><td>—</td></tr>
-                    <tr><td>グラフ描画に必要なライブラリ(Chart.js)が読み込まれていないか、初期化に失敗しました。</td><td>グラフを描く部品をインターネット上の配信元から読み込めなかった</td><td>通信環境、広告ブロック等の拡張機能、サイトのスクリプト最適化の設定を確認する</td></tr>
+                    <tr><td>グラフ描画に必要なライブラリ(Chart.js)が読み込まれていないか、初期化に失敗しました。</td><td>グラフを描く部品を読み込めなかった</td><td>通信環境、広告ブロック等の拡張機能、サイトのスクリプト最適化の設定を確認する</td></tr>
                     <tr><td>グラフデータの形式に問題があります。</td><td>選択肢と票数の数が合わない</td><td>編集画面で一度「更新」を押して保存し直す</td></tr>
                     <tr><td>グラフオプションの設定中にエラーが発生しました。／グラフの表示に失敗しました。開発者コンソールで詳細を確認してください。</td><td>グラフ表示中の予期しないエラー</td><td>ページを再読み込みする。ほかのプラグインやテーマのスクリプトとの組み合わせも確認する</td></tr>
                     <tr><td>グラフ要素が見つからず、ダウンロードできませんでした。／グラフ画像の生成またはダウンロード中にエラーが発生しました。</td><td>「グラフをダウンロード」が失敗した</td><td>グラフが表示されてから押す。別のブラウザで試す</td></tr>
@@ -131,7 +131,7 @@
 
         <footer class="manual-footer">
             <p>作者: <a href="https://www.tsuyoshikashiwazaki.jp/" target="_blank" rel="noopener">柏崎剛</a></p>
-            <p>プラグイン: Kashiwazaki SEO Poll v1.0.8 | <a href="https://github.com/TsuyoshiKashiwazaki/wp-plugin-kashiwazaki-seo-poll" target="_blank" rel="noopener">GitHub</a></p>
+            <p>プラグイン: Kashiwazaki SEO Poll v1.0.9 | <a href="https://github.com/TsuyoshiKashiwazaki/wp-plugin-kashiwazaki-seo-poll" target="_blank" rel="noopener">GitHub</a></p>
         </footer>
     </main>
 

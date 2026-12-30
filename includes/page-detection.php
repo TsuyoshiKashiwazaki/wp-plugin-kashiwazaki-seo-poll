@@ -181,8 +181,10 @@ function kashiwazaki_poll_get_page_info($page_info) {
  *
  * @return bool
  */
-function is_poll_page() {
-    return (bool) kashiwazaki_poll_detect_current_page(false);
+if ( ! function_exists( 'is_poll_page' ) ) {
+    function is_poll_page() {
+        return (bool) kashiwazaki_poll_detect_current_page(false);
+    }
 }
 
 /**
@@ -191,32 +193,34 @@ function is_poll_page() {
  * @param string|null $format 特定のフォーマット（csv, xml, yaml, json, svg）を指定可能
  * @return bool
  */
-function is_poll_dataset($format = null) {
-    $page_type = kashiwazaki_poll_detect_current_page(false);
+if ( ! function_exists( 'is_poll_dataset' ) ) {
+    function is_poll_dataset($format = null) {
+        $page_type = kashiwazaki_poll_detect_current_page(false);
 
-    if (!$page_type) {
-        return false;
+        if (!$page_type) {
+            return false;
+        }
+
+        $dataset_types = array('poll_dataset_csv', 'poll_dataset_xml', 'poll_dataset_yaml', 'poll_dataset_json', 'poll_dataset_svg');
+
+        if (!in_array($page_type, $dataset_types)) {
+            return false;
+        }
+
+        if ($format) {
+            $format_map = array(
+                'csv'  => 'poll_dataset_csv',
+                'xml'  => 'poll_dataset_xml',
+                'yaml' => 'poll_dataset_yaml',
+                'json' => 'poll_dataset_json',
+                'svg'  => 'poll_dataset_svg',
+            );
+
+            return isset($format_map[$format]) && $page_type === $format_map[$format];
+        }
+
+        return true;
     }
-
-    $dataset_types = array('poll_dataset_csv', 'poll_dataset_xml', 'poll_dataset_yaml', 'poll_dataset_json', 'poll_dataset_svg');
-
-    if (!in_array($page_type, $dataset_types)) {
-        return false;
-    }
-
-    if ($format) {
-        $format_map = array(
-            'csv'  => 'poll_dataset_csv',
-            'xml'  => 'poll_dataset_xml',
-            'yaml' => 'poll_dataset_yaml',
-            'json' => 'poll_dataset_json',
-            'svg'  => 'poll_dataset_svg',
-        );
-
-        return isset($format_map[$format]) && $page_type === $format_map[$format];
-    }
-
-    return true;
 }
 
 /**
@@ -225,33 +229,35 @@ function is_poll_dataset($format = null) {
  * @param string|null $format 特定のフォーマット（csv, xml, yaml, json, svg, all）を指定可能
  * @return bool
  */
-function is_poll_archive($format = null) {
-    $page_type = kashiwazaki_poll_detect_current_page(false);
+if ( ! function_exists( 'is_poll_archive' ) ) {
+    function is_poll_archive($format = null) {
+        $page_type = kashiwazaki_poll_detect_current_page(false);
 
-    if (!$page_type) {
-        return false;
+        if (!$page_type) {
+            return false;
+        }
+
+        $archive_types = array('poll_archive_csv', 'poll_archive_xml', 'poll_archive_yaml', 'poll_archive_json', 'poll_archive_svg', 'poll_archive_all');
+
+        if (!in_array($page_type, $archive_types)) {
+            return false;
+        }
+
+        if ($format) {
+            $format_map = array(
+                'csv'  => 'poll_archive_csv',
+                'xml'  => 'poll_archive_xml',
+                'yaml' => 'poll_archive_yaml',
+                'json' => 'poll_archive_json',
+                'svg'  => 'poll_archive_svg',
+                'all'  => 'poll_archive_all',
+            );
+
+            return isset($format_map[$format]) && $page_type === $format_map[$format];
+        }
+
+        return true;
     }
-
-    $archive_types = array('poll_archive_csv', 'poll_archive_xml', 'poll_archive_yaml', 'poll_archive_json', 'poll_archive_svg', 'poll_archive_all');
-
-    if (!in_array($page_type, $archive_types)) {
-        return false;
-    }
-
-    if ($format) {
-        $format_map = array(
-            'csv'  => 'poll_archive_csv',
-            'xml'  => 'poll_archive_xml',
-            'yaml' => 'poll_archive_yaml',
-            'json' => 'poll_archive_json',
-            'svg'  => 'poll_archive_svg',
-            'all'  => 'poll_archive_all',
-        );
-
-        return isset($format_map[$format]) && $page_type === $format_map[$format];
-    }
-
-    return true;
 }
 
 /**
@@ -259,17 +265,19 @@ function is_poll_archive($format = null) {
  *
  * @return string|false フォーマット（csv, xml, yaml, json, svg, all, single）または false
  */
-function get_poll_current_format() {
-    $page_info = kashiwazaki_poll_get_page_info(array());
+if ( ! function_exists( 'get_poll_current_format' ) ) {
+    function get_poll_current_format() {
+        $page_info = kashiwazaki_poll_get_page_info(array());
 
-    return isset($page_info['format']) ? $page_info['format'] : false;
+        return isset($page_info['format']) ? $page_info['format'] : false;
+    }
 }
 
 // フィルターフックへの登録
 // 様々なプラグインが使用する可能性のあるフィルターフックに登録
 
 // ページタイプ登録フィルター
-$registration_filters = array(
+$kashiwazaki_poll_registration_filters = array(
     'kssctb_archive_types',        // Schema Content Type Builder (アーカイブ)
     'kssctb_page_types',           // Schema Content Type Builder (全ページ)
     'custom_page_types',           // 汎用
@@ -280,12 +288,12 @@ $registration_filters = array(
     'cache_page_types',            // キャッシュ
 );
 
-foreach ($registration_filters as $filter_name) {
-    add_filter($filter_name, 'kashiwazaki_poll_register_page_types', 10, 1);
+foreach ($kashiwazaki_poll_registration_filters as $kashiwazaki_poll_filter_name) {
+    add_filter($kashiwazaki_poll_filter_name, 'kashiwazaki_poll_register_page_types', 10, 1);
 }
 
 // 現在のページタイプ検出フィルター
-$detection_filters = array(
+$kashiwazaki_poll_detection_filters = array(
     'kssctb_current_archive_type', // Schema Content Type Builder
     'kssctb_current_page_type',    // Schema Content Type Builder
     'current_page_type',           // 汎用
@@ -294,18 +302,18 @@ $detection_filters = array(
     'analytics_page_type',         // アナリティクス
 );
 
-foreach ($detection_filters as $filter_name) {
-    add_filter($filter_name, 'kashiwazaki_poll_detect_current_page', 10, 1);
+foreach ($kashiwazaki_poll_detection_filters as $kashiwazaki_poll_filter_name) {
+    add_filter($kashiwazaki_poll_filter_name, 'kashiwazaki_poll_detect_current_page', 10, 1);
 }
 
 // ページ情報提供フィルター
-$info_filters = array(
+$kashiwazaki_poll_info_filters = array(
     'kssctb_page_info',            // Schema Content Type Builder
     'current_page_info',           // 汎用
     'seo_page_info',               // SEO プラグイン
     'breadcrumb_page_info',        // パンくずリスト
 );
 
-foreach ($info_filters as $filter_name) {
-    add_filter($filter_name, 'kashiwazaki_poll_get_page_info', 10, 1);
+foreach ($kashiwazaki_poll_info_filters as $kashiwazaki_poll_filter_name) {
+    add_filter($kashiwazaki_poll_filter_name, 'kashiwazaki_poll_get_page_info', 10, 1);
 }

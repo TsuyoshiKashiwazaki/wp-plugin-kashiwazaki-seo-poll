@@ -5,6 +5,10 @@
  * @package Kashiwazaki_SEO_Poll
  */
 
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
 // Google Dataset用の構造化データをwp_headに追加
 add_action('wp_head', function() {
     $poll_id = get_the_ID();
@@ -33,24 +37,26 @@ add_action('wp_head', function() {
     $poll_keywords = kashiwazaki_poll_decode_stored_text( get_post_meta( $poll_id, 'dataset_keywords', true ) );
 
     echo '<meta name="DC.title" content="' . esc_attr(get_the_title()) . '">' . "\n";
-    echo '<meta name="DC.description" content="' . esc_attr($poll_description) . '">' . "\n";
+    if ( '' !== trim( (string) $poll_description ) ) {
+        echo '<meta name="DC.description" content="' . esc_attr($poll_description) . '">' . "\n";
+    }
     echo '<meta name="DC.type" content="Dataset">' . "\n";
     echo '<meta name="DC.format" content="text/html">' . "\n";
-    echo '<meta name="DC.language" content="ja">' . "\n";
+    echo '<meta name="DC.language" content="' . esc_attr( get_bloginfo( 'language' ) ) . '">' . "\n";
 
     if (!empty($poll_keywords)) {
         echo '<meta name="DC.subject" content="' . esc_attr($poll_keywords) . '">' . "\n";
     }
 });
 
-get_header(); ?>
+kashiwazaki_poll_get_header(); ?>
 
 <?php while (have_posts()) : the_post(); ?>
 
     <?php if ( post_password_required() ) : ?>
     <article id="post-<?php the_ID(); ?>" <?php post_class(); ?>>
         <header class="entry-header">
-            <h1 class="entry-title"><?php the_title(); ?></h1>
+            <h1 class="entry-title"><?php echo esc_html( kashiwazaki_poll_decode_stored_text( get_post()->post_title ) ); ?></h1>
         </header>
         <div class="entry-content"><?php echo get_the_password_form(); ?><p>パスワード保護されたデータセットでは、投票の受付とデータファイルの配布は行いません。</p></div>
     </article>
@@ -60,7 +66,7 @@ get_header(); ?>
 
     <article id="post-<?php the_ID(); ?>" <?php post_class(); ?>>
         <header class="entry-header">
-            <h1 class="entry-title"><?php the_title(); ?></h1>
+            <h1 class="entry-title"><?php echo esc_html( kashiwazaki_poll_decode_stored_text( get_post()->post_title ) ); ?></h1>
 
             <div class="entry-meta">
                 <?php
@@ -78,7 +84,7 @@ get_header(); ?>
                 <span class="meta-badge survey-period-badge">
                     調査期間 <?php echo wp_date('Y年m月d日', $survey_period['start']); ?>〜<?php echo wp_date('Y年m月d日', $survey_period['end']); ?>
                 </span>
-                <?php else : ?>
+                <?php elseif ( kashiwazaki_poll_has_no_votes( get_the_ID() ) ) : ?>
                 <span class="meta-badge survey-period-badge no-votes">
                     まだ投票がありません
                 </span>
@@ -178,4 +184,4 @@ get_header(); ?>
 
 <?php endwhile; ?>
 
-<?php get_footer(); ?>
+<?php kashiwazaki_poll_get_footer(); ?>

@@ -18,6 +18,11 @@ function kashiwazaki_poll_shortcode( $atts ) {
     if ( ! in_array( $heading_level, array( 'h1','h2','h3','h4','h5','h6' ) ) ) $heading_level = 'h3';
     $options  = get_post_meta( $poll_id, '_kashiwazaki_poll_options', true );
     if ( ! is_array( $options ) || empty( $options ) ) return '<p>選択肢がありません。</p>';
+    // フィード（RSS など）ではスクリプトもフォームも動かないので、記事への案内だけを出す。
+    if ( is_feed() ) {
+        $feed_url = get_permalink();
+        return $feed_url ? '<p><a href="' . esc_url( $feed_url ) . '">' . $question_esc . '（アンケートと集計結果は記事で見られます）</a></p>' : '';
+    }
     // 表示用（4バイト文字の文字参照を元の文字に戻したもの）。投票の照合の署名は保存されたままの $options で作る。
     $display_options = array_map( 'kashiwazaki_poll_decode_stored_text', $options );
     $poll_type = get_post_meta( $poll_id, '_kashiwazaki_poll_type', true );
@@ -36,17 +41,10 @@ function kashiwazaki_poll_shortcode( $atts ) {
     $site_name        = get_bloginfo('name');
     $ajax_url         = admin_url('admin-ajax.php');
 
-    wp_enqueue_script('chart-js');
-    wp_enqueue_script('chartjs-plugin-datalabels');
-    wp_enqueue_script('kashiwazaki-poll-frontend-js');
+    wp_enqueue_script('kashiwazaki-poll-frontend-js'); // グラフの部品は依存として一緒に読み込まれる
 
     ob_start();
 
-    if ( ! wp_script_is( 'kashiwazaki-poll-data-init-inline', 'enqueued' ) ) {
-        echo "<script id='kashiwazaki-poll-data-init-inline'>var kashiwazakiPollAllData = window.kashiwazakiPollAllData || {};</script>\n";
-        wp_register_script( 'kashiwazaki-poll-data-init-inline', '', [], false, true );
-        wp_enqueue_script( 'kashiwazaki-poll-data-init-inline' );
-    }
     // データセットカラーテーマ情報を取得
     $settings = get_option( 'kashiwazaki_poll_settings', array( 'dataset_color_theme' => 'minimal' ) );
     $color_theme = $settings['dataset_color_theme'];
@@ -73,7 +71,8 @@ function kashiwazaki_poll_shortcode( $atts ) {
     // JSON_HEX_TAG | JSON_HEX_AMP: `<` `>` `&` を \u00XX 化し、保存値中の `</script>` 等で
     // <script> 要素を突破される（XSS）のを防ぐ。
     $data_json = json_encode( $poll_data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP );
-    if ($data_json !== false) { echo sprintf("<script id='kashiwazaki-poll-data-%d'>kashiwazakiPollAllData[%d] = %s;</script>\n", $poll_id, $poll_id, $data_json); }
+    // 入れ物の用意も毎回ここで行う（要約の作成などで本文が先に 1 度組み立てられて捨てられても、表示する方だけで動くように）。
+    if ($data_json !== false) { echo sprintf("<script id='kashiwazaki-poll-data-%d'>window.kashiwazakiPollAllData = window.kashiwazakiPollAllData || {}; window.kashiwazakiPollAllData[%d] = %s;</script>\n", $poll_id, $poll_id, $data_json); }
 
     // 個別データセットページへのリンクを出すか（フィルターで制御可能。データセットの詳細ページ自身では出さない）。
     // 「記事への埋め込み専用」は詳細ページが無いので、リンクも出さない。
@@ -85,11 +84,16 @@ function kashiwazaki_poll_shortcode( $atts ) {
             . '</div>';
     }
 
+    // JavaScript が動かない環境では投票もグラフも出せないので、集計の表を出す（詳細ページは表が別にあるので案内だけ）。
+    $noscript_html = '<noscript><p>' . ( $locked ? 'グラフの表示' : '投票とグラフの表示' ) . 'には JavaScript が必要です。</p>'
+        . ( is_singular( 'poll' ) ? '' : kashiwazaki_poll_render_results_table( $poll_id ) ) . '</noscript>';
+
     if ( $locked ) {
         // 受付終了（ロック中）は、集計グラフと詳細ページへのリンクだけを出す
         // （見出し・投票フォーム・締切の文言・ダウンロード類は出さない）。グラフは JS が描く。
         echo '<div class="kashiwazaki-poll-block kashiwazaki-poll-locked" data-poll-id="' . $poll_id . '">';
         echo '<div id="kashiwazaki-poll-result-' . $poll_id . '" class="kashiwazaki-poll-result-container"></div>';
+        echo $noscript_html;
         echo $detail_link_html;
         echo '</div>';
     } else {
@@ -129,6 +133,8 @@ function kashiwazaki_poll_shortcode( $atts ) {
         echo '</form>';
     }
 
+    echo $noscript_html;
+
     // 個別データセットページへのリンク
     echo $detail_link_html;
 
@@ -152,37 +158,8 @@ function kashiwazaki_poll_shortcode( $atts ) {
              $req_path = isset( $_SERVER['REQUEST_URI'] ) ? wp_parse_url( $_SERVER['REQUEST_URI'], PHP_URL_PATH ) : '/';
              $post_url = home_url( $req_path ? $req_path : '/' );
          }
-         $site_organization_name = get_bloginfo('name'); $site_organization_url = home_url();
-         $site_admin_email = get_bloginfo('admin_email');
-
-         // Creator情報を設定から取得
-         $plugin_settings = get_option( 'kashiwazaki_poll_settings', array(
-             'creator_type' => 'organization_only',
-             'creator_person_name' => '',
-             'creator_person_url' => '',
-             'creator_organization_name' => get_bloginfo('name'),
-             'creator_organization_url' => home_url(),
-             'creator_organization_email' => ''
-         ) );
-
-         $creator_info = [];
-
-         if ( $plugin_settings['creator_type'] === 'person_only' || $plugin_settings['creator_type'] === 'both' ) {
-             $person_name = !empty($plugin_settings['creator_person_name']) ? $plugin_settings['creator_person_name'] : 'Unknown';
-             $person_url = !empty($plugin_settings['creator_person_url']) ? $plugin_settings['creator_person_url'] : $site_organization_url;
-
-             $creator_info[] = [
-                 "@type" => "Person",
-                 "name" => $person_name,
-                 "url" => $person_url
-             ];
-         }
-
-         if ( $plugin_settings['creator_type'] === 'organization_only' || $plugin_settings['creator_type'] === 'both' ) {
-             $org_name = !empty($plugin_settings['creator_organization_name']) ? $plugin_settings['creator_organization_name'] : $site_organization_name;
-             $org_url = !empty($plugin_settings['creator_organization_url']) ? $plugin_settings['creator_organization_url'] : $site_organization_url;
-             $creator_info[] = kashiwazaki_poll_ld_organization_creator( $org_name, $org_url );
-         }
+         $plugin_settings = get_option( 'kashiwazaki_poll_settings', array() );
+         $creator_info = kashiwazaki_poll_ld_creators();
 
          $provider_info = null;
          if ( isset($plugin_settings['structured_data_provider']) && $plugin_settings['structured_data_provider'] == 1 ) {
@@ -218,6 +195,15 @@ function kashiwazaki_poll_shortcode( $atts ) {
          // 地理的範囲も詳細ページと同じ値を出す。
          $dataset["spatialCoverage"] = ( is_array( $plugin_settings ) && ! empty( $plugin_settings['dataset_spatial_coverage'] ) ) ? $plugin_settings['dataset_spatial_coverage'] : '日本';
          if ( ! empty( $distribution ) ) { $dataset["distribution"] = $distribution; }
+         // 更新日・調査期間・バージョン・所属カタログなどは、詳細ページと同じ値を出す（詳細ページの組み立てをそのまま使う）。
+         if ( function_exists( 'kashiwazaki_poll_get_single_dataset_structured_data' ) ) {
+             $detail_ld = kashiwazaki_poll_get_single_dataset_structured_data( $poll_id, 'html' );
+             // 説明が未入力のときは空の description を出さず、詳細ページの説明を使う。
+             if ( '' === trim( $dataset['description'] ) && ! empty( $detail_ld['description'] ) ) { $dataset['description'] = $detail_ld['description']; }
+             foreach ( array( 'dateModified', 'isAccessibleForFree', 'temporalCoverage', 'measurementTechnique', 'version', 'includedInDataCatalog' ) as $ld_key ) {
+                 if ( isset( $detail_ld[ $ld_key ] ) ) { $dataset[ $ld_key ] = $detail_ld[ $ld_key ]; }
+             }
+         }
          if (!empty($dataset['url'])) { echo '<script type="application/ld+json">' . json_encode($dataset, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_HEX_TAG | JSON_HEX_AMP) . '</script>'; }
     }
 

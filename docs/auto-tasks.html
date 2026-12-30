@@ -11,7 +11,7 @@
     <nav class="sidebar">
         <div class="sidebar-header">
             <h2 style="color:#fff;">SEO Poll</h2>
-            <span class="version">v1.0.8</span>
+            <span class="version">v1.0.9</span>
             <img src="images/main-visual.png" alt="" style="width:100%;border-radius:4px;margin-top:8px;">
         </div>
         <ul>
@@ -59,7 +59,7 @@
                     <tr><td>旧版から更新したとき</td><td>足りない設定項目を既定値で補う。旧版で記録した投票日時・リセット日時に含まれていたタイムゾーン分のずれを、1回だけ取り除いて基準をそろえる。1.0.5 以前からの更新では、公開中のすべてのデータファイルとサイトマップを、保存されている投票データから1回だけ作り直す</td><td>作り直しは、更新の約30秒後のバックグラウンド処理と、管理者が管理画面を開いたときの両方で試みます。全部そろうまで5分おきに最大5回試します。一度終わると、以後の更新では作り直しません。投票データ自体は変わりません</td></tr>
                     <tr><td>記事を保存したとき</td><td>一覧の「使用記事」で並べ替えるための件数を更新（最大24時間に1回）</td><td>—</td></tr>
                     <tr><td>停止したとき</td><td><code>/datasets/</code> 以下の URL を無効にし、予定していた自動の作り直しを取り消す</td><td>投票データ・設定・データファイル・サイトマップのファイルは残ります</td></tr>
-                    <tr><td>削除したとき</td><td>専用の削除処理はありません</td><td>投票データ・設定・データファイル・サイトマップのファイルは残ります</td></tr>
+                    <tr><td>削除したとき</td><td>サイトマップのファイルと、一時的な記録・予約を消す</td><td>投票データ・設定・データファイルは残ります。入れ直すと、データファイルとサイトマップを1回だけ作り直します</td></tr>
                 </tbody>
             </table>
             <h3>保存して使い回す情報</h3>
@@ -85,6 +85,7 @@
                     <tr><td>左メニューとデータセット一覧を見る、データセットを作る</td><td>寄稿者以上</td></tr>
                     <tr><td>データセットを公開する</td><td>投稿者以上</td></tr>
                     <tr><td>他の人が作ったデータセットを編集する</td><td>編集者以上</td></tr>
+                    <tr><td>他の人が作った公開前のデータセットの「総投票数」「データセットキーワード」を一覧で見る</td><td>編集者以上（それ以外の人には「—」と表示）</td></tr>
                     <tr><td>編集画面の各項目の保存（選択肢・投票数・データセット情報・受付）</td><td>そのデータセットを編集できる人</td></tr>
                     <tr><td>一覧の「受付を締め切る」「受付を再開」</td><td>そのデータセットを編集できる人</td></tr>
                     <tr><td>「集計データを全削除する」</td><td>そのデータセットを編集できる人</td></tr>
@@ -107,7 +108,7 @@
 
         <footer class="manual-footer">
             <p>作者: <a href="https://www.tsuyoshikashiwazaki.jp/" target="_blank" rel="noopener">柏崎剛</a></p>
-            <p>プラグイン: Kashiwazaki SEO Poll v1.0.8 | <a href="https://github.com/TsuyoshiKashiwazaki/wp-plugin-kashiwazaki-seo-poll" target="_blank" rel="noopener">GitHub</a></p>
+            <p>プラグイン: Kashiwazaki SEO Poll v1.0.9 | <a href="https://github.com/TsuyoshiKashiwazaki/wp-plugin-kashiwazaki-seo-poll" target="_blank" rel="noopener">GitHub</a></p>
         </footer>
     </main>
 

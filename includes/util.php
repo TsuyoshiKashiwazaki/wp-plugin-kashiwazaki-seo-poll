@@ -6,10 +6,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * 投票者のクライアントIPを取得する。
  *
- * 既定では $_SERVER['REMOTE_ADDR'] のみを使用する（クライアントから偽装できないため、
- * 重複投票防止の基準として安全）。リバースプロキシ／CDN（Cloudflare 等）の配下では
- * REMOTE_ADDR が全訪問者で同一のプロキシIPになり最初の1人以外が投票できなくなるため、
- * 信頼できる構成に限り wp-config.php 等で
+ * 既定では $_SERVER['REMOTE_ADDR'] を使用する（クライアントから偽装できないため、重複投票防止の基準として安全）。
+ * ただし接続元が Cloudflare の公開している範囲のときは REMOTE_ADDR が Cloudflare のIPになり、別の人が
+ * 「投票済み」と判定されるため、Cloudflare が付ける CF-Connecting-IP（訪問者のIP）を使用する。
+ * 範囲の外から届いた CF-Connecting-IP は偽装できるため使用しない。
+ *
+ * Cloudflare 以外のリバースプロキシ／CDN の配下では、信頼できる構成に限り wp-config.php 等で
  *   define( 'KASHIWAZAKI_POLL_TRUST_PROXY', true );
  * を定義すると CF-Connecting-IP / X-Forwarded-For を優先する（opt-in。既定では無効で
  * ヘッダ偽装による重複投票回避を防ぐ）。
@@ -18,6 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 function kashiwazaki_poll_get_client_ip() {
     $ip = '';
+    $remote_addr = isset( $_SERVER['REMOTE_ADDR'] ) ? (string) $_SERVER['REMOTE_ADDR'] : '';
     if ( defined( 'KASHIWAZAKI_POLL_TRUST_PROXY' ) && KASHIWAZAKI_POLL_TRUST_PROXY ) {
         if ( ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) {
             $ip = $_SERVER['HTTP_CF_CONNECTING_IP'];
@@ -25,12 +28,110 @@ function kashiwazaki_poll_get_client_ip() {
             $parts = explode( ',', $_SERVER['HTTP_X_FORWARDED_FOR'] );
             $ip = trim( $parts[0] ); // 最左 = 元クライアント。
         }
+    } elseif ( ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] )
+        && empty( $_SERVER['HTTP_CF_WORKER'] ) // Cloudflare Workers からの送信は、送る側が値を決められるため信頼しない。
+        && kashiwazaki_poll_is_cloudflare_ip( $remote_addr ) ) {
+        $cf_ip = trim( (string) $_SERVER['HTTP_CF_CONNECTING_IP'] );
+        if ( filter_var( $cf_ip, FILTER_VALIDATE_IP ) ) {
+            $ip = $cf_ip;
+        }
     }
-    if ( '' === $ip && isset( $_SERVER['REMOTE_ADDR'] ) ) {
-        $ip = $_SERVER['REMOTE_ADDR'];
+    if ( '' === $ip ) {
+        $ip = $remote_addr;
     }
     // IPv4/IPv6 で使う文字のみ許容。
     return preg_replace( '/[^0-9A-Fa-f:.]/', '', (string) $ip );
+}
+
+/**
+ * Cloudflare がサイトへ接続するときに使うIPの範囲（https://www.cloudflare.com/ips/ 2026-12-30 時点）。
+ *
+ * @return string[] CIDR 表記の一覧。
+ */
+function kashiwazaki_poll_cloudflare_ip_ranges() {
+    return array(
+        '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18',
+        '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17',
+        '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
+        '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32',
+        '2a06:98c0::/29', '2c0f:f248::/32',
+    );
+}
+
+/**
+ * IPが Cloudflare の公開している範囲に入っているか。
+ *
+ * @param string $ip 接続元のIP。
+ * @return bool
+ */
+function kashiwazaki_poll_is_cloudflare_ip( $ip ) {
+    $ip = preg_replace( '/^::ffff:(?=\d+\.)/i', '', (string) $ip ); // IPv4 射影アドレスは IPv4 として比べる。
+    if ( ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+        return false;
+    }
+    $ip_bin = inet_pton( $ip );
+    foreach ( kashiwazaki_poll_cloudflare_ip_ranges() as $range ) {
+        list( $network, $bits ) = explode( '/', $range );
+        $network_bin = inet_pton( $network );
+        if ( strlen( $network_bin ) !== strlen( $ip_bin ) ) {
+            continue; // IPv4 と IPv6 は比べない。
+        }
+        $bytes = intdiv( (int) $bits, 8 );
+        $rest  = (int) $bits % 8;
+        if ( substr( $ip_bin, 0, $bytes ) !== substr( $network_bin, 0, $bytes ) ) {
+            continue;
+        }
+        if ( 0 === $rest || ( ord( $ip_bin[ $bytes ] ) >> ( 8 - $rest ) ) === ( ord( $network_bin[ $bytes ] ) >> ( 8 - $rest ) ) ) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * 投票の記録に使う、接続元ごとの番号。
+ *
+ * IPv6 は、同じ端末でも下半分（64 ビット）が短い時間で変わるので、回線を表す上半分だけを使う。
+ * IPv4 は 1 回線に 1 つなので、そのまま使う（IPv4 を IPv6 の形で書いたものは IPv4 に直す）。
+ *
+ * @param string $ip 接続元のIP。
+ * @return string
+ */
+function kashiwazaki_poll_voter_key( $ip ) {
+    $ip     = (string) $ip;
+    $packed = filter_var( $ip, FILTER_VALIDATE_IP ) ? inet_pton( $ip ) : false;
+    if ( false === $packed || 16 !== strlen( $packed ) ) {
+        return $ip;
+    }
+    if ( "\0\0\0\0\0\0\0\0\0\0\xff\xff" === substr( $packed, 0, 12 ) ) {
+        return inet_ntop( substr( $packed, 12 ) );
+    }
+    return inet_ntop( substr( $packed, 0, 8 ) . str_repeat( "\0", 8 ) ) . '/64';
+}
+
+/**
+ * その接続元が最後に投票した時刻（Unix秒）。記録が無ければ 0。
+ * 以前の番号で IP をそのまま記録したものも、同じ接続元として数える。
+ *
+ * @param mixed  $voted_ips 保存済みの記録（接続元 => 投票時刻）
+ * @param string $ip        接続元のIP
+ * @return int
+ */
+function kashiwazaki_poll_last_vote_time_of( $voted_ips, $ip ) {
+    if ( ! is_array( $voted_ips ) ) {
+        return 0;
+    }
+    $key  = kashiwazaki_poll_voter_key( $ip );
+    $time = max(
+        isset( $voted_ips[ $ip ] ) ? (int) $voted_ips[ $ip ] : 0,
+        isset( $voted_ips[ $key ] ) ? (int) $voted_ips[ $key ] : 0
+    );
+    foreach ( $voted_ips as $recorded => $voted_at ) {
+        if ( (int) $voted_at > $time && false !== strpos( (string) $recorded, ':' ) && kashiwazaki_poll_voter_key( $recorded ) === $key ) {
+            $time = (int) $voted_at;
+        }
+    }
+    return $time;
 }
 
 function kashiwazaki_poll_is_already_voted( $poll_id, $ip, $cookie_key ) {
@@ -39,15 +140,9 @@ function kashiwazaki_poll_is_already_voted( $poll_id, $ip, $cookie_key ) {
     $global_reset_ts = (int) get_option( 'kashiwazaki_poll_reset_timestamp', 0 );
     $poll_reset_ts   = (int) get_post_meta( $poll_id, '_kashiwazaki_poll_reset_ts', true );
     $reset_ts = max( $global_reset_ts, $poll_reset_ts );
-    $voted_ips = get_post_meta( $poll_id, '_kashiwazaki_poll_voted_ips', true );
-    if ( ! is_array( $voted_ips ) ) {
-        $voted_ips = array();
-    }
-    if ( isset( $voted_ips[ $ip ] ) ) {
-        $vote_time = (int) $voted_ips[ $ip ];
-        if ( $vote_time >= $reset_ts ) {
-            return true;
-        }
+    $vote_time = kashiwazaki_poll_last_vote_time_of( get_post_meta( $poll_id, '_kashiwazaki_poll_voted_ips', true ), $ip );
+    if ( $vote_time > 0 && $vote_time >= $reset_ts ) {
+        return true;
     }
     // Cookie による重複投票判定（IP変化時の補助）。Cookie値は投票時刻(Unix秒)を保持し、
     // リセット時刻より後の投票のみ有効とみなす（リセット後は再投票を許可）。
@@ -93,6 +188,20 @@ function kashiwazaki_poll_get_survey_period( $poll_id ) {
 }
 
 /**
+ * 票が 1 票も入っていないか。
+ *
+ * 票数を管理画面で入力した場合など、票があっても投票日時の記録が無いことがあるので、
+ * 「まだ投票がありません」「投票待ち」は日時の有無ではなく、これで判定して出す。
+ *
+ * @param int $poll_id アンケートID
+ * @return bool
+ */
+function kashiwazaki_poll_has_no_votes( $poll_id ) {
+    $counts = get_post_meta( (int) $poll_id, '_kashiwazaki_poll_counts', true );
+    return ! is_array( $counts ) || 0 === array_sum( array_map( 'intval', $counts ) );
+}
+
+/**
  * データセットファイルの保存ベースディレクトリ（wp_upload_dir 配下）。
  *
  * 以前はプラグインディレクトリ内(KASHIWAZAKI_POLL_DIR.'datasets/')に生成していたが、
@@ -114,6 +223,57 @@ function kashiwazaki_poll_datasets_base_dir() {
 function kashiwazaki_poll_datasets_base_url() {
     $upload = wp_upload_dir();
     return trailingslashit( $upload['baseurl'] ) . 'kashiwazaki-poll-datasets/';
+}
+
+/**
+ * サイトの一番上の住所（home_url）に当たるフォルダ。
+ * WordPress を別のフォルダに置き、住所だけを上のフォルダにしているサイトでは、その上のフォルダを返す。
+ *
+ * @return string 末尾スラッシュ付きの絶対パス。
+ */
+function kashiwazaki_poll_site_root_dir() {
+    $root    = trailingslashit( str_replace( '\\', '/', ABSPATH ) );
+    $home    = untrailingslashit( set_url_scheme( (string) get_option( 'home' ), 'http' ) );
+    $siteurl = untrailingslashit( set_url_scheme( (string) get_option( 'siteurl' ), 'http' ) );
+    if ( '' !== $home && 0 === stripos( $siteurl, $home . '/' ) ) {
+        $sub = substr( $siteurl, strlen( $home ) ) . '/';
+        if ( strtolower( substr( $root, -strlen( $sub ) ) ) === strtolower( $sub ) ) {
+            $root = substr( $root, 0, -strlen( $sub ) ) . '/';
+        }
+    }
+    return $root;
+}
+
+/**
+ * データセット専用サイトマップのファイル。
+ *
+ * ふつうはサイトの一番上に置く。マルチサイトは 1 つのフォルダを全サイトで使うので、サイトごとの uploads に置く。
+ * 一番上に書けないサイトも uploads に置く。uploads に置いたものは、サイトマップの住所を開いたときに中身を返す
+ * （kashiwazaki_poll_serve_sitemap）。
+ *
+ * @return string 絶対パス。
+ */
+function kashiwazaki_poll_sitemap_file_path() {
+    if ( ! is_multisite() ) {
+        $root = kashiwazaki_poll_site_root_dir();
+        if ( file_exists( $root . 'sitemap-poll-datasets.xml' ) || wp_is_writable( $root ) ) {
+            return $root . 'sitemap-poll-datasets.xml';
+        }
+    }
+    return kashiwazaki_poll_datasets_base_dir() . 'sitemap-poll-datasets.xml';
+}
+
+/**
+ * いまの置き場ではない所に残っているサイトマップを消す（このプラグインが作ったものだけ）。
+ */
+function kashiwazaki_poll_delete_misplaced_sitemap() {
+    $current = kashiwazaki_poll_sitemap_file_path();
+    foreach ( array( str_replace( '\\', '/', ABSPATH ), kashiwazaki_poll_datasets_base_dir() ) as $dir ) {
+        $file = $dir . 'sitemap-poll-datasets.xml';
+        if ( $file !== $current && is_file( $file ) && false !== strpos( (string) file_get_contents( $file, false, null, 0, 300 ), 'Generated by Kashiwazaki SEO Poll' ) ) {
+            wp_delete_file( $file );
+        }
+    }
 }
 
 function kashiwazaki_poll_get_dataset_file_path( $poll_id, $file_type ) {
@@ -670,6 +830,13 @@ function kashiwazaki_poll_get_publisher_email() {
 }
 
 /**
+ * 構造化データのデータカタログの名前（一覧ページのカタログと、詳細ページの所属先で同じ名前にする）。
+ */
+function kashiwazaki_poll_ld_catalog_name() {
+    return get_bloginfo( 'name' ) . ' 集計データカタログ';
+}
+
+/**
  * 構造化データの発行者（サイトの組織）。メールアドレスは基本設定にあるときだけ入れる。
  */
 function kashiwazaki_poll_ld_publisher() {
@@ -811,4 +978,101 @@ function kashiwazaki_poll_normalize_counts( $counts, $option_count ) {
         $normalized[] = isset( $counts[ $i ] ) ? max( 0, (int) $counts[ $i ] ) : 0;
     }
     return $normalized;
+}
+
+/**
+ * 構造化データの作成者（基本設定の「作成者」）。個人・組織・両方のどれを選んでいるかで組み立てる。
+ * 個人を選んでいて名前が未入力のときは、名前の無い人物を出さずに組織だけを出す。
+ *
+ * @return array[]
+ */
+function kashiwazaki_poll_ld_creators() {
+    $settings = get_option( 'kashiwazaki_poll_settings', array() );
+    $settings = is_array( $settings ) ? $settings : array();
+    $type     = isset( $settings['creator_type'] ) ? $settings['creator_type'] : 'organization_only';
+    $creators = array();
+
+    if ( in_array( $type, array( 'person_only', 'both' ), true ) && ! empty( $settings['creator_person_name'] ) ) {
+        $creators[] = array(
+            '@type' => 'Person',
+            'name'  => $settings['creator_person_name'],
+            'url'   => ! empty( $settings['creator_person_url'] ) ? $settings['creator_person_url'] : home_url(),
+        );
+    }
+    if ( 'person_only' !== $type || empty( $creators ) ) {
+        $creators[] = kashiwazaki_poll_ld_organization_creator(
+            ! empty( $settings['creator_organization_name'] ) ? $settings['creator_organization_name'] : get_bloginfo( 'name' ),
+            ! empty( $settings['creator_organization_url'] ) ? $settings['creator_organization_url'] : home_url()
+        );
+    }
+    return $creators;
+}
+
+/**
+ * ブロックテーマのテンプレートパーツ（ヘッダー・フッター）を組み立てる。
+ *
+ * @param string $area header または footer
+ * @return string 該当するパーツが無ければ空文字
+ */
+function kashiwazaki_poll_render_block_theme_area( $area ) {
+    $slug = '';
+    if ( get_block_template( get_stylesheet() . '//' . $area, 'wp_template_part' ) ) {
+        $slug = $area;
+    } else {
+        $parts = get_block_templates( array( 'area' => $area ), 'wp_template_part' );
+        $slug  = ! empty( $parts ) ? $parts[0]->slug : '';
+    }
+    if ( '' === $slug ) {
+        return '';
+    }
+    return do_blocks( '<!-- wp:template-part ' . wp_json_encode( array( 'slug' => $slug, 'theme' => get_stylesheet(), 'tagName' => $area ) ) . ' /-->' );
+}
+
+/**
+ * データセットのページのヘッダー。
+ * ブロックテーマには header.php が無く、get_header() では WordPress 本体の古い仮のヘッダーが出るため、
+ * サイトのテンプレートパーツを使って組み立てる。
+ */
+function kashiwazaki_poll_get_header() {
+    if ( ! function_exists( 'wp_is_block_theme' ) || ! wp_is_block_theme() ) {
+        get_header();
+        return;
+    }
+    // ブロックの CSS が <head> に入るように、wp_head() より先に組み立てる。
+    $header = kashiwazaki_poll_render_block_theme_area( 'header' );
+    $GLOBALS['kashiwazaki_poll_block_footer'] = kashiwazaki_poll_render_block_theme_area( 'footer' );
+
+    ?><!DOCTYPE html>
+<html <?php language_attributes(); ?>>
+<head>
+    <meta charset="<?php bloginfo( 'charset' ); ?>">
+    <?php if ( false === has_action( 'wp_head', '_block_template_viewport_meta_tag' ) ) : ?>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <?php endif; ?>
+    <?php wp_head(); ?>
+</head>
+<body <?php body_class(); ?>>
+<?php wp_body_open(); ?>
+<div class="wp-site-blocks">
+<?php echo $header; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- do_blocks の結果 ?>
+<main class="kashiwazaki-poll-block-theme-main">
+    <?php
+}
+
+/**
+ * データセットのページのフッター（kashiwazaki_poll_get_header() と対で使う）。
+ */
+function kashiwazaki_poll_get_footer() {
+    if ( ! function_exists( 'wp_is_block_theme' ) || ! wp_is_block_theme() ) {
+        get_footer();
+        return;
+    }
+    ?>
+</main>
+<?php echo isset( $GLOBALS['kashiwazaki_poll_block_footer'] ) ? $GLOBALS['kashiwazaki_poll_block_footer'] : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- do_blocks の結果 ?>
+</div>
+<?php wp_footer(); ?>
+</body>
+</html>
+    <?php
 }

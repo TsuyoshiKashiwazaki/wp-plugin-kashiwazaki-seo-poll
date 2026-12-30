@@ -26,6 +26,11 @@
     font-weight: bold;
 }
 
+/* 文字の色を決めているので、テーマの見出しの背景色は重ねない（濃い背景だと読めなくなる） */
+.kashiwazaki-poll-block .kashiwazaki-poll-title {
+    background: transparent;
+}
+
 /* ▼▼▼ 「集計データを見る」ボタン用ラッパー ▼▼▼ */
 .kashiwazaki-poll-view-result-trigger-area {
     margin-bottom: 1em;
@@ -54,8 +59,6 @@
     position: relative;
     top: -15px;
 }
-
-.kashiwazaki-poll-preview-container .kashiwazaki-poll-chart-container canvas {}
 
 /* フル表示のグラフコンテナ (結果表示用) */
 .kashiwazaki-poll-result-container {
@@ -88,8 +91,6 @@
         height: 520px;
     }
 }
-
-.kashiwazaki-poll-result-container .kashiwazaki-poll-chart-container canvas {}
 
 
 /* 投票フォーム */
@@ -146,13 +147,15 @@
     line-height: 1.5;
 }
 
-.kashiwazaki-poll-submit:hover {
-    background-color: #0073aa;
+.kashiwazaki-poll-submit:hover,
+.kashiwazaki-poll-submit:focus,
+.kashiwazaki-poll-submit:active {
+    background-color: #0073aa !important; /* 文字を白に決めているので、背景も合わせて決める（テーマの指定で白い文字だけが残るのを防ぐ） */
     color: #fff !important;
 }
 
 .kashiwazaki-poll-submit:disabled {
-    background-color: #cccccc;
+    background-color: #767676 !important;
     border-color: #aaaaaa;
     cursor: not-allowed;
     opacity: 0.7;
@@ -166,10 +169,11 @@
     padding: 0.3em 0;
     /* 上下のpadding少し調整 */
     cursor: pointer;
-    border: none;
-    /* ボーダーなし */
-    background-color: transparent;
+    border: none !important;
+    /* ボーダーなし（テーマのボタンの枠・背景が付くと文字が読めなくなるので打ち消す） */
+    background: transparent !important;
     /* 背景透明 */
+    box-shadow: none;
     color: #0073aa !important;
     /* リンク色 */
     text-decoration: underline;
@@ -204,8 +208,10 @@
     line-height: 1.5;
 }
 
-.kashiwazaki-poll-download-btn:hover {
-    background-color: #449d44;
+.kashiwazaki-poll-download-btn:hover,
+.kashiwazaki-poll-download-btn:focus,
+.kashiwazaki-poll-download-btn:active {
+    background-color: #449d44 !important;
     color: #ffffff !important;
 }
 
@@ -224,8 +230,10 @@
     line-height: 1.5;
 }
 
-.kashiwazaki-poll-back-to-vote:hover {
-    background-color: #c9302c;
+.kashiwazaki-poll-back-to-vote:hover,
+.kashiwazaki-poll-back-to-vote:focus,
+.kashiwazaki-poll-back-to-vote:active {
+    background-color: #c9302c !important;
     color: #ffffff !important;
 }
 
@@ -425,4 +433,14 @@
     margin: 6px 0 0;
     font-size: 0.85em;
     opacity: 0.7;
+}
+
+/* ブロックテーマでのデータセットのページ（一覧・詳細）の本文の幅と余白 */
+.kashiwazaki-poll-block-theme-main {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 32px 20px;
 }

@@ -11,7 +11,7 @@
     <nav class="sidebar">
         <div class="sidebar-header">
             <h2 style="color:#fff;">SEO Poll</h2>
-            <span class="version">v1.0.8</span>
+            <span class="version">v1.0.9</span>
             <img src="images/main-visual.png" alt="" style="width:100%;border-radius:4px;margin-top:8px;">
         </div>
         <ul>
@@ -76,8 +76,8 @@
                     <tr><td>タイトル</td><td>データセットの名前（＝投票フォームの設問）</td><td>押すと編集画面が開きます。並べ替えできます。<a href="embed.html#embed-only">記事への埋め込み専用</a>のデータセットは、横に「非公開、埋め込み専用」と表示されます</td></tr>
                     <tr><td>投稿者</td><td>作成したユーザー</td><td>WordPress 標準の列</td></tr>
                     <tr><td>受付</td><td>「受付中」（緑）または「🔒 締切」（赤）</td><td>受付の状態。並べ替えはできません</td></tr>
-                    <tr><td>総投票数</td><td>全選択肢の合計票数（例: 6 票）</td><td>複数選択の場合は延べ票数です。並べ替えはできません</td></tr>
-                    <tr><td>データセットキーワード</td><td>編集画面の「キーワード」の内容</td><td>未入力なら「—」。並べ替えできます。画面幅が狭いと非表示</td></tr>
+                    <tr><td>総投票数</td><td>全選択肢の合計票数（例: 6 票）</td><td>複数選択の場合は延べ票数です。並べ替えはできません。ほかの人が作った公開前のデータセットは、編集できない人には「—」と表示します</td></tr>
+                    <tr><td>データセットキーワード</td><td>編集画面の「キーワード」の内容</td><td>未入力なら「—」（ほかの人が作った公開前のデータセットも、編集できない人には「—」）。並べ替えできます。画面幅が狭いと非表示</td></tr>
                     <tr><td>使用記事</td><td>このデータセットのショートコードを本文に含む公開済みの記事</td><td>下の説明を参照。並べ替えできます。画面幅が狭いと非表示</td></tr>
                     <tr><td>日付</td><td>公開日時など</td><td>WordPress 標準の列</td></tr>
                 </tbody>
@@ -86,6 +86,7 @@
             <ul>
                 <li>記事を最大5件まで表示します。6件以上あると「+ 他 N件の記事で使用中」と表示されます。</li>
                 <li>各行には、記事タイトル（25文字を超えると「...」で省略）、種類（「投稿」「固定ページ」「商品」「イベント」、それ以外は投稿の種類の名前）、投稿日、同じ記事に2回以上貼られていれば「N回使用」、「表示」リンク（新しいタブで記事を開く）が並びます。</li>
+                <li>投票を入れた同期パターンを使っている記事も数えます。</li>
                 <li>記事を編集できる人には、タイトルが記事の編集画面へのリンクになります。</li>
                 <li>どの記事にも貼られていなければ「未使用」と表示されます。</li>
             </ul>
@@ -187,7 +188,7 @@
 
         <footer class="manual-footer">
             <p>作者: <a href="https://www.tsuyoshikashiwazaki.jp/" target="_blank" rel="noopener">柏崎剛</a></p>
-            <p>プラグイン: Kashiwazaki SEO Poll v1.0.8 | <a href="https://github.com/TsuyoshiKashiwazaki/wp-plugin-kashiwazaki-seo-poll" target="_blank" rel="noopener">GitHub</a></p>
+            <p>プラグイン: Kashiwazaki SEO Poll v1.0.9 | <a href="https://github.com/TsuyoshiKashiwazaki/wp-plugin-kashiwazaki-seo-poll" target="_blank" rel="noopener">GitHub</a></p>
         </footer>
     </main>
 

@@ -3,11 +3,11 @@
  * Plugin Name: Kashiwazaki SEO Poll
  * Plugin URI:  https://www.tsuyoshikashiwazaki.jp/
  * Description: WordPressで複数のアンケートを作成・管理できる投票プラグインです。ショートコード [tk_poll id=123] を任意の投稿や固定ページに挿入することでアンケートフォームを簡単に設置できます。単一選択・複数選択に対応しており、投票結果はChart.jsを利用したグラフでリアルタイム表示されます。また、IPアドレスとCookieを利用した重複投票防止機能や、SEO向けの構造化データ（Dataset）の自動生成機能も備えています。
- * Version:     1.0.8
+ * Version:     1.0.9
  * Requires at least: 5.6
  * Requires PHP: 7.4
- * Author:      柏崎剛
- * Author URI:  https://www.tsuyoshikashiwazaki.jp/
+ * Author:      柏崎剛 (Tsuyoshi Kashiwazaki)
+ * Author URI:  https://www.tsuyoshikashiwazaki.jp/profile/
  * License:     GPLv2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: kashiwazaki-seo-poll
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-define( 'KASHIWAZAKI_POLL_VERSION', '1.0.8' );
+define( 'KASHIWAZAKI_POLL_VERSION', '1.0.9' );
 define( 'KASHIWAZAKI_POLL_FILE', __FILE__ );
 define( 'KASHIWAZAKI_POLL_DIR', plugin_dir_path( __FILE__ ) );
 define( 'KASHIWAZAKI_POLL_URL', plugin_dir_url( __FILE__ ) );
@@ -277,10 +277,30 @@ function kashiwazaki_poll_run_data_file_regen() {
     delete_transient( 'kashiwazaki_poll_regen_lock' );
 }
 
-function kashiwazaki_poll_deactivate() {
-    flush_rewrite_rules();
-    // 予約済みの復旧イベントが残らないよう掃除する。
-    wp_clear_scheduled_hook( 'kashiwazaki_poll_regen_event' );
+/**
+ * @param bool $network_wide マルチサイトで、ネットワーク全体を停止するとき true
+ */
+function kashiwazaki_poll_deactivate( $network_wide = false ) {
+    if ( is_multisite() && $network_wide ) {
+        foreach ( get_sites( array( 'fields' => 'ids', 'number' => 0 ) ) as $site_id ) {
+            switch_to_blog( $site_id );
+            kashiwazaki_poll_deactivate_site();
+            restore_current_blog();
+        }
+        return;
+    }
+    kashiwazaki_poll_deactivate_site();
+}
+
+function kashiwazaki_poll_deactivate_site() {
+    // この時点ではまだこのプラグインの URL の決まりが登録されているので、作り直さずに消しておく
+    // （次の表示のときに、このプラグインの分が無い状態で WordPress が作り直す）。
+    delete_option( 'rewrite_rules' );
+    // 入れ直したときに、どのサイトでも URL の決まりを作り直すように、作り直し済みの印も消す。
+    delete_option( 'kashiwazaki_poll_rewrite_version' );
+    // 予約済みの復旧・作り直しのイベントが残らないよう掃除する。
+    wp_unschedule_hook( 'kashiwazaki_poll_regen_event' );
+    wp_unschedule_hook( 'kashiwazaki_poll_regenerate_poll' );
 }
 
 require_once KASHIWAZAKI_POLL_DIR . 'includes/util.php';

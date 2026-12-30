@@ -420,8 +420,8 @@ function kashiwazaki_poll_embed_metabox( $post ) {
     }
     ?>
     <details class="kspoll-details">
-        <summary>投票時に「不正なリクエストです。（nonce）」と表示される場合</summary>
-        <p>多くの場合、ページキャッシュが原因です。次の対応を試してください。</p>
+        <summary>投票時に「ページの有効期限が切れています」と表示される場合</summary>
+        <p>ページを再読み込みしても直らないときは、多くの場合、ページキャッシュが原因です。次の対応を試してください。</p>
         <ul>
             <li>キャッシュプラグイン（WP-Optimize、WP Super Cache など）のキャッシュを削除する。</li>
             <li>サーバー側のキャッシュ（ホスティング会社の機能）をクリアする。</li>

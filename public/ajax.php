@@ -8,8 +8,7 @@ function kashiwazaki_poll_vote_ajax() {
     $nonce_value = isset($_POST['_wpnonce']) ? sanitize_text_field($_POST['_wpnonce']) : '';
 
     if ( ! wp_verify_nonce( $nonce_value, 'kashiwazaki_poll_vote_' . $poll_id ) ) {
-        error_log("[Poll {$poll_id} Vote] Nonce verification FAILED.");
-        wp_send_json( array( 'status' => 'error', 'message' => '不正なリクエストです。（nonce）' ) );
+        wp_send_json( array( 'status' => 'error', 'message' => 'ページの有効期限が切れています。ページを再読み込みしてから、もう一度投票してください。' ) );
         wp_die();
     }
 
@@ -32,7 +31,6 @@ function kashiwazaki_poll_vote_ajax() {
 
     $poll_post = get_post( $poll_id );
     if ( ! $poll_post || $poll_post->post_type !== 'poll' ) {
-        error_log("[Poll {$poll_id} Vote] Poll post not found.");
         wp_send_json( array( 'status' => 'error', 'message' => 'データが見つかりません。' ) );
         wp_die();
     }
@@ -44,7 +42,6 @@ function kashiwazaki_poll_vote_ajax() {
 
     $options = get_post_meta( $poll_id, '_kashiwazaki_poll_options', true );
     if ( ! is_array( $options ) || empty( $options ) ) {
-        error_log("[Poll {$poll_id} Vote] Poll options not found.");
         wp_send_json( array( 'status' => 'error', 'message' => '選択肢がありません。' ) );
         wp_die();
     }
@@ -58,9 +55,12 @@ function kashiwazaki_poll_vote_ajax() {
 
     // 選択肢indexを整数化し重複排除（同一選択肢への多重加算を防止）。
     $selected_indices = isset( $_POST['poll_options'] ) ? (array) $_POST['poll_options'] : array();
+    // 数字だけを番号として扱う（入れ子の配列や文字を数にすると、選んでいない選択肢の番号になってしまう）。
+    $selected_indices = array_filter( $selected_indices, function( $value ) {
+        return is_scalar( $value ) && 1 === preg_match( '/^\d{1,6}$/', (string) $value );
+    } );
     $selected_indices = array_values( array_unique( array_map( 'intval', $selected_indices ) ) );
     if ( empty( $selected_indices ) ) {
-        error_log("[Poll {$poll_id} Vote] No options selected.");
         wp_send_json( array( 'status' => 'error', 'message' => '選択肢が選ばれていません。' ) );
         wp_die();
     }
@@ -81,9 +81,9 @@ function kashiwazaki_poll_vote_ajax() {
             return array( 'error' => 'locked' );
         }
         // 投票済みの判定は、直接読んだ最新の値でも行う（キャッシュの読み取りのエラーで判定が外れないように）。
-        $voted    = is_array( $state['_kashiwazaki_poll_voted_ips'] ) ? $state['_kashiwazaki_poll_voted_ips'] : array();
+        $voted_at = kashiwazaki_poll_last_vote_time_of( $state['_kashiwazaki_poll_voted_ips'], $ip );
         $reset_ts = max( (int) get_option( 'kashiwazaki_poll_reset_timestamp', 0 ), (int) $state['_kashiwazaki_poll_reset_ts'] );
-        if ( ( isset( $voted[ $ip ] ) && (int) $voted[ $ip ] >= $reset_ts ) || kashiwazaki_poll_is_already_voted( $poll_id, $ip, $cookie_key ) ) {
+        if ( ( $voted_at > 0 && $voted_at >= $reset_ts ) || kashiwazaki_poll_is_already_voted( $poll_id, $ip, $cookie_key ) ) {
             return array( 'error' => 'already_voted' );
         }
         $options = $state['_kashiwazaki_poll_options'];
@@ -103,7 +103,14 @@ function kashiwazaki_poll_vote_ajax() {
         }
         $voted_ips = is_array( $state['_kashiwazaki_poll_voted_ips'] ) ? $state['_kashiwazaki_poll_voted_ips'] : array();
         $vote_timestamp   = time();
-        $voted_ips[ $ip ] = $vote_timestamp;
+        // 同じ回線の前の記録（IPv6 を全部の桁で残したもの）は、新しい記録に置き換える（1 つの回線を 2 人と数えないように）。
+        $voter_key = kashiwazaki_poll_voter_key( $ip );
+        foreach ( array_keys( $voted_ips ) as $recorded ) {
+            if ( false !== strpos( (string) $recorded, ':' ) && kashiwazaki_poll_voter_key( $recorded ) === $voter_key ) {
+                unset( $voted_ips[ $recorded ] );
+            }
+        }
+        $voted_ips[ $voter_key ] = $vote_timestamp;
         return array(
             'set'    => array(
                 '_kashiwazaki_poll_counts'    => $counts,

@@ -254,7 +254,7 @@ function kashiwazaki_poll_write_data_files_unlocked( $poll_post ) {
     $site_name = get_bloginfo('name');
     $site_url = home_url();
     $site_name_sanitized = !empty($site_name) ? kashiwazaki_poll_strip_invalid_xml_chars( $site_name ) : 'Site Operator';
-    $copyright_info = sprintf("Copyright (c) %s %s. All Rights Reserved.", wp_date('Y'), $site_name_sanitized);
+    $copyright_info = sprintf("Copyright (c) %s %s", wp_date('Y'), $site_name_sanitized);
     $copyright_site_url = sprintf("%s (%s)", $copyright_info, esc_url($site_url));
 
     $poll_data_for_export = [
@@ -429,10 +429,59 @@ function kashiwazaki_poll_build_json( $poll_data ) {
 }
 
 /** @return string */
+/**
+ * SVG の文字を、幅に収まる長さで行に分ける（SVG には自動の折り返しが無い）。
+ * 全角を 1em、半角を 0.6em として数え、英単語の途中では切らない。
+ *
+ * @return string[]
+ */
+function kashiwazaki_poll_svg_wrap_text( $text, $font_size, $max_width ) {
+    $limit = $max_width / $font_size;
+    $lines = array();
+    $line  = '';
+    $width = 0.0;
+    preg_match_all( '/[\x21-\x7E]+|./us', (string) $text, $tokens );
+    foreach ( $tokens[0] as $token ) {
+        // 1 行より長い英数字のつながり（URL など）は 1 文字ずつ送る。
+        $pieces = strlen( $token ) * 0.6 > $limit ? str_split( $token ) : array( $token );
+        foreach ( $pieces as $piece ) {
+            $piece_width = preg_match( '/^[\x20-\x7E]+$/', $piece ) ? strlen( $piece ) * 0.6 : 1.0;
+            // 句読点や閉じかっこは行の先頭に置かない（少しはみ出しても前の行に付ける）。
+            if ( '' !== $line && $width + $piece_width > $limit && ! preg_match( '/^[、。，．）」』】？！…]$/u', $piece ) ) {
+                $lines[] = rtrim( $line );
+                $line    = '';
+                $width   = 0.0;
+                $piece   = ltrim( $piece );
+            }
+            $line  .= $piece;
+            $width += $piece_width;
+        }
+    }
+    if ( '' !== $line || empty( $lines ) ) {
+        $lines[] = $line;
+    }
+    return $lines;
+}
+
 function kashiwazaki_poll_build_svg_pie( $poll_id, $poll_title, $total_votes, $options_data, $copyright_site_url, $license ) {
-    $svg_width = 800; $svg_height = 600; $cx = $svg_width / 2; $cy = ($svg_height / 2) - 50;
-    $radius = min($svg_width, $svg_height) * 0.30; $legend_y_start = $cy + $radius + 40;
-    $colors = ['#3498db', '#e74c3c', '#2ecc71', '#f1c40f', '#9b59b6', '#34495e', '#1abc9c', '#f39c12', '#d35400', '#c0392b'];
+    $svg_width = 800; $cx = $svg_width / 2; $radius = 180;
+    // 題名と凡例は長さ・件数に合わせて折り返し、図の高さもそれに合わせる（両端や下が切れないように）。
+    $title_size = 20; $title_line = 28; $legend_size = 14; $legend_line = 20; $legend_gap = 6;
+    $title_lines = kashiwazaki_poll_svg_wrap_text( $poll_title, $title_size, $svg_width - 80 );
+    $cy = 30 + ( count( $title_lines ) - 1 ) * $title_line + 40 + $radius;
+    $legend_y_start = $cy + $radius + 40;
+    $legend_rows = [];
+    if ( $total_votes > 0 ) {
+        foreach ( $options_data as $index => $option ) {
+            if ( $option['count'] > 0 ) {
+                $legend_rows[ $index ] = kashiwazaki_poll_svg_wrap_text( $option['text'] . ' (' . $option['percentage'] . '%)', $legend_size, $svg_width - 50 - 20 - 50 );
+            }
+        }
+    }
+    $legend_height = 0;
+    foreach ( $legend_rows as $row_lines ) { $legend_height += count( $row_lines ) * $legend_line + $legend_gap; }
+    $svg_height = max( 600, $legend_y_start + $legend_height + 20 );
+    $colors = ['#3498db', '#e74c3c', '#2ecc71', '#f1c40f', '#9b59b6', '#34495e', '#1abc9c', '#f39c12', '#d35400', '#c0392b', '#7f8c8d', '#ff69b4', '#8bc34a', '#00bcd4', '#795548', '#3f51b5', '#cddc39', '#ff8a65'];
     $svg_content = '<?xml version="1.0" encoding="UTF-8" standalone="no"?>' . "\n";
     $svg_content .= '<svg width="' . $svg_width . '" height="' . $svg_height . '" viewBox="0 0 ' . $svg_width . ' ' . $svg_height . '" xmlns="http://www.w3.org/2000/svg" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#">' . "\n";
 
@@ -448,14 +497,16 @@ function kashiwazaki_poll_build_svg_pie( $poll_id, $poll_title, $total_votes, $o
     $svg_content .= '      </cc:Work>'."\n"; $svg_content .= '    </rdf:RDF>'."\n"; $svg_content .= '  </metadata>'."\n";
 
     $svg_content .= '<rect width="100%" height="100%" fill="#f9f9f9" />' . "\n";
-    $svg_content .= '<text x="' . $cx . '" y="30" font-family="sans-serif" font-size="20" fill="#333" text-anchor="middle" dominant-baseline="middle">' . htmlspecialchars($poll_title, ENT_QUOTES, 'UTF-8') . '</text>' . "\n";
-    $start_angle = -90; $legend_items = [];
+    foreach ( $title_lines as $n => $title_text ) {
+        $svg_content .= '<text x="' . $cx . '" y="' . ( 30 + $n * $title_line ) . '" font-family="sans-serif" font-size="' . $title_size . '" fill="#333" text-anchor="middle" dominant-baseline="middle">' . htmlspecialchars($title_text, ENT_QUOTES, 'UTF-8') . '</text>' . "\n";
+    }
+    $start_angle = -90;
     if ($total_votes <= 0) {
         $svg_content .= '<circle cx="' . $cx . '" cy="' . $cy . '" r="' . $radius . '" fill="#eee" stroke="#ccc" stroke-width="1"/>' . "\n";
         $svg_content .= '<text x="' . $cx . '" y="' . $cy . '" font-family="sans-serif" font-size="16" fill="#666" text-anchor="middle" dominant-baseline="middle">No votes yet</text>' . "\n";
     } else {
         foreach ($options_data as $index => $option) {
-            $count = $option['count']; if ($count <= 0) continue; $percentage = $option['percentage'];
+            $count = $option['count']; if ($count <= 0) continue;
             $color = $colors[ $index % count( $colors ) ];
             if ( $count >= $total_votes ) {
                 // 1 つの選択肢が全票のときは扇形（円弧）では描けないため円で描く。
@@ -468,14 +519,16 @@ function kashiwazaki_poll_build_svg_pie( $poll_id, $poll_title, $total_votes, $o
                 $svg_content .= '<path d="' . $path_data . '" fill="' . $color . '" stroke="#fff" stroke-width="1" />' . "\n";
                 $start_angle = $end_angle;
             }
-            $legend_items[] = ['text' => $option['text'], 'color' => $color, 'percentage' => $percentage];
         }
     }
-    $legend_x = 50; $legend_y = $legend_y_start; $legend_rect_size = 12; $legend_spacing = 18;
-    foreach($legend_items as $item) {
-         $svg_content .= '<rect x="' . $legend_x . '" y="' . ($legend_y - $legend_rect_size/2 -2) . '" width="' . $legend_rect_size . '" height="' . $legend_rect_size . '" fill="' . $item['color'] . '" />' . "\n";
-         $svg_content .= '<text x="' . ($legend_x + $legend_rect_size + 8) . '" y="' . $legend_y . '" font-family="sans-serif" font-size="12" fill="#333" dominant-baseline="middle">' . htmlspecialchars($item['text'], ENT_QUOTES, 'UTF-8') . ' (' . $item['percentage'] . '%)</text>' . "\n";
-         $legend_y += $legend_spacing;
+    $legend_x = 50; $legend_y = $legend_y_start; $legend_rect_size = 12;
+    foreach ( $legend_rows as $index => $row_lines ) {
+        $svg_content .= '<rect x="' . $legend_x . '" y="' . ($legend_y - $legend_rect_size/2 - 1) . '" width="' . $legend_rect_size . '" height="' . $legend_rect_size . '" fill="' . $colors[ $index % count( $colors ) ] . '" />' . "\n";
+        foreach ( $row_lines as $row_text ) {
+            $svg_content .= '<text x="' . ($legend_x + $legend_rect_size + 8) . '" y="' . $legend_y . '" font-family="sans-serif" font-size="' . $legend_size . '" fill="#333" dominant-baseline="middle">' . htmlspecialchars($row_text, ENT_QUOTES, 'UTF-8') . '</text>' . "\n";
+            $legend_y += $legend_line;
+        }
+        $legend_y += $legend_gap;
     }
     $svg_content .= '</svg>';
     return $svg_content;
@@ -487,12 +540,14 @@ function kashiwazaki_poll_build_svg_pie( $poll_id, $poll_title, $total_votes, $o
  * @return bool 書けたとき true
  */
 function kashiwazaki_poll_generate_sitemap_poll() {
-    $sitemap_file_path = ABSPATH . 'sitemap-poll-datasets.xml';
+    $sitemap_file_path = kashiwazaki_poll_sitemap_file_path();
+    $sitemap_dir       = dirname( $sitemap_file_path );
 
-    if ( ! is_writable( ABSPATH ) ) {
-        error_log("[Sitemap Gen] WordPress root directory not writable for sitemap: " . ABSPATH);
+    if ( ! wp_mkdir_p( $sitemap_dir ) || ! wp_is_writable( $sitemap_dir ) ) {
+        error_log( '[Sitemap Gen] Directory not writable for sitemap: ' . $sitemap_dir );
         return false;
     }
+    kashiwazaki_poll_delete_misplaced_sitemap();
 
     // 古いsitemap-poll.xmlが存在する場合は削除
     $old_sitemap_path = ABSPATH . 'sitemap-poll.xml';
