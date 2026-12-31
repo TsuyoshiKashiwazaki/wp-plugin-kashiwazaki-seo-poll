@@ -20,6 +20,14 @@ Google Dataset検索最適化対応の高機能データ収集プラグイン。
 - **専用サイトマップ**: データセット専用のXMLサイトマップ（sitemap-poll-datasets.xml）を自動生成
 - **検索エンジン最適化**: Google Dataset検索に必要なすべてのメタデータを網羅
 
+## 動画で見る
+
+旅行のブログで「荷造り、いつやる？」と読者に聞くところから、アンケートの作り方、記事への貼り方、グラフと結果のページ、投票の締め切り、集まった数字で記事を書くところまでを実演しています。
+
+<a href="https://youtu.be/J3wD7iBbDC8"><img src="docs/images/youtube-demo.jpg" alt="Kashiwazaki SEO Poll でアンケートを作って結果を公開する実演を YouTube で見る（7分39秒）" width="640"></a>
+
+▶ [YouTubeで動画を見る（7分39秒）](https://youtu.be/J3wD7iBbDC8)
+
 ## 主な機能
 
 ### データ収集機能
